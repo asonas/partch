@@ -21,5 +21,9 @@
     "@types/react": "^19.2.14",
     "tscircuit": "^0.0.1615",
     "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@tscircuit/cli": "^0.1.1217",
+    "circuit-json": "^0.0.407"
   }
 }
