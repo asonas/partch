@@ -129,9 +129,9 @@ CMake が自動で `mrbc` を呼んでバイトコードにコンパイルし、
 - mruby 3.x の mrbc は使えない（RITE 0300 形式で mruby/c が要求する 0400 と不一致）
 - 詳細は `docs/mrubyc-rp2040-notes.md` を参照
 
-## 回路図（tscircuit）
+## 回路図・基板設計（tscircuit）
 
-`schematic/` ディレクトリで tscircuit を使って回路図を管理する。
+`schematic/` ディレクトリで tscircuit を使って回路図・基板を管理する。最終的に JLCPCB 等で基板発注するため、製造可能な品質が必要。
 
 ```bash
 # セットアップ（初回のみ）
@@ -139,6 +139,16 @@ mise run schematic:setup
 
 # 開発サーバー起動（http://localhost:3020 で回路図をプレビュー）
 mise run schematic:dev
+
+# ビルド（エラーチェック）
+cd schematic && npx tsci build
 ```
 
-`schematic/index.circuit.tsx` を編集すると回路図がリアルタイムで更新される。
+### ルール
+- 素子は `tsci search` で探し、`tsci import` で JLCPCB 部品をインポートする
+- 見つからない/ピン配置が不明な場合は独自定義せずユーザーに相談する
+- 参照したデータシートは `docs/datasheets/` に保存する
+- 各モジュールについてブレッドボード版と製造版の 2 種類の回路図を作成する
+- 各モジュールの仕様を `docs/modules/<module-name>.md` に記述する
+- 詳細は `.claude/rules/schematic.md` を参照
+- tscircuit の構文・ワークフローは `schematic/.claude/skills/tscircuit/` にある
