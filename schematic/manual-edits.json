@@ -1,0 +1,12 @@
+{
+  "pcb_placements": [
+    {
+      "selector": "D1",
+      "center": {
+        "x": -3.848975188781015,
+        "y": 4.037756202804745
+      },
+      "relative_to": "group_center"
+    }
+  ]
+}
