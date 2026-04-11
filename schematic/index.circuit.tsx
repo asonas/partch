@@ -1,33 +1,60 @@
+// Partch Main Board: Xiao RP2040 + WM8960 + Headphone Output
+//
+// Xiao RP2040 and WM8960 are represented as generic chips (no JLCPCB part -
+// they are modules connected via pin headers, not soldered onto the PCB).
+// The headphone jack (PJ-327C-4A) is a JLCPCB part with verified footprint.
+
+import { PJ_327C_4A } from "./imports/PJ_327C_4A"
+
 export default () => (
-  <board width="80mm" height="60mm">
-    {/* Xiao RP2040 */}
+  <board width="60mm" height="40mm">
+    <net name="VCC_3V3" />
+    <net name="VCC_5V" />
+    <net name="GND" />
+    <net name="SDA" />
+    <net name="SCL" />
+    <net name="I2S_DATA" />
+    <net name="I2S_BCLK" />
+    <net name="I2S_LRCK" />
+
+    {/* Xiao RP2040 - module on pin headers */}
     <chip
-      name="U1"
-      manufacturerPartNumber="Seeed-XIAO-RP2040"
+      name="XIAO"
+      footprint="dip14"
       pinLabels={{
-        pin1: "D0/GP26",
-        pin2: "D1/GP27",
-        pin3: "D2/GP28",
-        pin4: "D3/GP29",
-        pin5: "D4/GP6",
-        pin6: "D5/GP7",
-        pin7: "D6/GP0",
-        pin8: "D7/GP1",
-        pin9: "D8/GP2",
-        pin10: "D9/GP4",
-        pin11: "D10/GP3",
-        pin12: "3V3",
+        pin1: "D0_A0",
+        pin2: "D1_A1",
+        pin3: "D2_A2",
+        pin4: "D3_A3",
+        pin5: "D4_SDA",
+        pin6: "D5_SCL",
+        pin7: "D6_DATA",
+        pin8: "D7_RX",
+        pin9: "D8_BCLK",
+        pin10: "D9",
+        pin11: "D10_LRCK",
+        pin12: "V3_3",
         pin13: "GND",
-        pin14: "5V",
+        pin14: "V5",
       }}
       schX={-20}
       schY={0}
+      schPortArrangement={{
+        leftSide: {
+          direction: "top-to-bottom",
+          pins: ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin7"],
+        },
+        rightSide: {
+          direction: "top-to-bottom",
+          pins: ["pin14", "pin13", "pin12", "pin11", "pin10", "pin9", "pin8"],
+        },
+      }}
     />
 
-    {/* SparkFun WM8960 Audio Codec Breakout */}
+    {/* SparkFun WM8960 Audio Codec - module on pin headers */}
     <chip
-      name="U2"
-      manufacturerPartNumber="WM8960"
+      name="WM8960"
+      footprint="dip12"
       pinLabels={{
         pin1: "SDA",
         pin2: "SCL",
@@ -35,50 +62,64 @@ export default () => (
         pin4: "BCLK",
         pin5: "DLRC",
         pin6: "VIN",
-        pin7: "3V3",
+        pin7: "V3_3",
         pin8: "GND",
         pin9: "HPL",
         pin10: "HPR",
-        pin11: "HPGND",
+        pin11: "AGND",
       }}
-      schX={20}
+      schX={10}
       schY={0}
+      schPortArrangement={{
+        leftSide: {
+          direction: "top-to-bottom",
+          pins: ["pin6", "pin7", "pin8", "pin1", "pin2", "pin3", "pin4", "pin5"],
+        },
+        rightSide: {
+          direction: "top-to-bottom",
+          pins: ["pin9", "pin10", "pin11"],
+        },
+      }}
     />
 
-    {/* 3.5mm Headphone Jack */}
-    <chip
-      name="J1"
-      manufacturerPartNumber="SJ1-3523N"
-      pinLabels={{
-        pin1: "TIP_L",
-        pin2: "RING_R",
-        pin3: "SLEEVE_GND",
-      }}
-      schX={50}
+    {/* Headphone Jack (PJ-327C-4A) */}
+    {/* pin1=Tip(Left), pin3=Ring(Right), pin4=Sleeve(GND), pin2=TipSW(unused) */}
+    <PJ_327C_4A
+      name="J_HP"
+      schX={30}
       schY={0}
+      pcbX={25}
+      pcbY={0}
     />
 
-    {/* I2C: SDA (GP6 = Xiao pin5) -> WM8960 SDA */}
-    <trace from=".U1 > .pin5" to=".U2 > .pin1" />
-    {/* I2C: SCL (GP7 = Xiao pin6) -> WM8960 SCL */}
-    <trace from=".U1 > .pin6" to=".U2 > .pin2" />
-    {/* I2S: DDAT (GP0 = Xiao pin7) -> WM8960 DDAT */}
-    <trace from=".U1 > .pin7" to=".U2 > .pin3" />
-    {/* I2S: BCLK (GP2 = Xiao pin9) -> WM8960 BCLK */}
-    <trace from=".U1 > .pin9" to=".U2 > .pin4" />
-    {/* I2S: DLRC (GP3 = Xiao pin11) -> WM8960 DLRC */}
-    <trace from=".U1 > .pin11" to=".U2 > .pin5" />
+    {/* === I2C bus === */}
+    <trace from=".XIAO > .pin5" to="net.SDA" />
+    <trace from="net.SDA" to=".WM8960 > .pin1" />
+    <trace from=".XIAO > .pin6" to="net.SCL" />
+    <trace from="net.SCL" to=".WM8960 > .pin2" />
 
-    {/* Power: 5V */}
-    <trace from=".U1 > .pin14" to=".U2 > .pin6" />
-    {/* Power: 3V3 */}
-    <trace from=".U1 > .pin12" to=".U2 > .pin7" />
-    {/* Power: GND */}
-    <trace from=".U1 > .pin13" to=".U2 > .pin8" />
+    {/* === I2S bus === */}
+    <trace from=".XIAO > .pin7" to="net.I2S_DATA" />
+    <trace from="net.I2S_DATA" to=".WM8960 > .pin3" />
+    <trace from=".XIAO > .pin9" to="net.I2S_BCLK" />
+    <trace from="net.I2S_BCLK" to=".WM8960 > .pin4" />
+    <trace from=".XIAO > .pin11" to="net.I2S_LRCK" />
+    <trace from="net.I2S_LRCK" to=".WM8960 > .pin5" />
 
-    {/* Headphone output */}
-    <trace from=".U2 > .pin9" to=".J1 > .pin1" />
-    <trace from=".U2 > .pin10" to=".J1 > .pin2" />
-    <trace from=".U2 > .pin11" to=".J1 > .pin3" />
+    {/* === Power === */}
+    <trace from=".XIAO > .pin14" to="net.VCC_5V" />
+    <trace from="net.VCC_5V" to=".WM8960 > .pin6" />
+    <trace from=".XIAO > .pin12" to="net.VCC_3V3" />
+    <trace from="net.VCC_3V3" to=".WM8960 > .pin7" />
+    <trace from=".XIAO > .pin13" to="net.GND" />
+    <trace from="net.GND" to=".WM8960 > .pin8" />
+
+    {/* === Headphone output === */}
+    {/* WM8960 HPL -> Jack Tip (Left) */}
+    <trace from=".WM8960 > .pin9" to=".J_HP > .pin1" />
+    {/* WM8960 HPR -> Jack Ring (Right) */}
+    <trace from=".WM8960 > .pin10" to=".J_HP > .pin3" />
+    {/* WM8960 AGND -> Jack Sleeve (GND) */}
+    <trace from=".WM8960 > .pin11" to=".J_HP > .pin4" />
   </board>
 )
