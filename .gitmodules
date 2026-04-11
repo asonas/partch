@@ -1,0 +1,6 @@
+[submodule "lib/pico-sdk"]
+	path = lib/pico-sdk
+	url = https://github.com/raspberrypi/pico-sdk.git
+[submodule "lib/mrubyc"]
+	path = lib/mrubyc
+	url = https://github.com/mrubyc/mrubyc.git

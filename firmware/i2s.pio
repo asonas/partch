@@ -1,0 +1,54 @@
+; i2s.pio - I2S output driver for RP2040
+;
+; Pin mapping:
+;   OUT pin 0     : I2S serial data (DOUT)
+;   Side-set pin 0: Bit clock (BCLK)
+;   Side-set pin 1: Word select / Left-Right clock (LRCK)
+;
+; Format: 16-bit stereo, LRCK LOW = Left, HIGH = Right
+; Data packing: each 32-bit FIFO word = [left_sample(15:0) << 16 | right_sample(15:0)]
+; Autopull: 32 bits, shift left (MSB first)
+;
+; 16 BCLK per channel, 32 per frame
+; PIO clock = 2 * 32 * sample_rate
+
+.program i2s_out
+.side_set 2
+
+    set x, 14         side 0b01  ; init x, BCLK high
+.wrap_target
+left_loop:
+    out pins, 1       side 0b00  ; data bit, BCLK low, LRCK low (left)
+    jmp x--, left_loop side 0b01 ; BCLK high
+    out pins, 1       side 0b00  ; 16th bit, BCLK low
+    set x, 14         side 0b11  ; BCLK high, LRCK high -> right
+
+right_loop:
+    out pins, 1       side 0b10  ; data bit, BCLK low, LRCK high (right)
+    jmp x--, right_loop side 0b11 ; BCLK high
+    out pins, 1       side 0b10  ; 16th bit, BCLK low
+    set x, 14         side 0b01  ; BCLK high, LRCK low -> left
+.wrap
+
+% c-sdk {
+static inline void i2s_out_program_init(PIO pio, uint sm, uint offset,
+                                         uint data_pin, uint bclk_pin) {
+    uint lrck_pin = bclk_pin + 1;
+
+    pio_sm_config c = i2s_out_program_get_default_config(offset);
+
+    sm_config_set_out_pins(&c, data_pin, 1);
+    pio_gpio_init(pio, data_pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_pin, 1, true);
+
+    sm_config_set_sideset_pins(&c, bclk_pin);
+    pio_gpio_init(pio, bclk_pin);
+    pio_gpio_init(pio, lrck_pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, bclk_pin, 2, true);
+
+    sm_config_set_out_shift(&c, false, true, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}

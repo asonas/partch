@@ -1,0 +1,23 @@
+[env]
+PICO_SDK_PATH = "{{config_root}}/lib/pico-sdk"
+
+[tools]
+cmake = "latest"
+node = "latest"
+
+[tasks.build]
+description = "Build firmware"
+run = "cmake -B firmware/build -S firmware && cmake --build firmware/build -j$(sysctl -n hw.ncpu)"
+
+[tasks.flash]
+description = "Flash firmware via picotool"
+depends = ["build"]
+run = "picotool load firmware/build/partch.uf2 -f && picotool reboot"
+
+[tasks."schematic:setup"]
+description = "Install schematic dependencies"
+run = "cd schematic && npm install"
+
+[tasks."schematic:dev"]
+description = "Start tscircuit dev server"
+run = "cd schematic && npx --yes tsci dev"

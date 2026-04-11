@@ -1,0 +1,10 @@
+firmware/build/
+*.uf2
+*.elf
+*.bin
+*.hex
+*.dis
+*.map
+.DS_Store
+schematic/node_modules/
+schematic/.tscircuit/
