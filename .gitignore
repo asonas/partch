@@ -25,3 +25,4 @@ schematic/dist/
 .tscircuit/
 dist/
 *.blend1
+tools/blender/output/
