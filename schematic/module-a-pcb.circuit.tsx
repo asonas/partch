@@ -1,23 +1,15 @@
-// Partch Module A — PCB schematic
+// Partch Module A — PCB schematic v1
 //
-// Single-board layout integrating:
-//   - Xiao RP2040 (pin headers)
-//   - SparkFun WM8960 audio codec breakout (pin headers, expanded I/O for line-in)
-//   - 4 × ADSR potentiometers (ALPS RK09K1130AAU, 10kΩ B-curve)
-//   - 4 × 3.5mm TRS jacks (PJ-327C-4A): Audio IN, Audio OUT, MIDI IN, MIDI THRU
-//   - H11L1S optocoupler (MIDI input galvanic isolation)
-//   - 74HC04 hex inverter (hard MIDI THRU buffer; restores polarity from
-//     H11L1's active-LOW output and isolates the THRU loop from the MCU)
-//   - Current-limit / pull-up resistors and reverse-protection diode
+// Physical layout follows docs/modules/module-a-spec.md §5–§7:
+//   - Board mounted parallel to a 14HP × 3U Eurorack panel
+//   - Top side (panel-facing) holds knobs, jacks, Xiao USB-C
+//   - Bottom side holds WM8960, MIDI ICs, SMD passives
+//   - USB-C cutout opens through the board so Xiao's connector lines up
+//     with the panel opening
 //
-// Pin allocation matches the project memory's 11-pin Xiao plan:
-//   D0..D3 → ADC0..3 (ADSR)
-//   D4/D5  → I2C SDA/SCL (WM8960 control)
-//   D6     → I2S DACDAT (Xiao → WM8960)
-//   D7     → UART0 RX  (MIDI IN, post-opto)
-//   D8     → I2S BCLK
-//   D9     → I2S ADCDAT (WM8960 → Xiao, line-in path)
-//   D10    → I2S LRCLK
+// PCB origin (0, 0) is the geometric centre of the board.
+//   +x = right (panel viewer's right)
+//   +y = up (toward panel top)
 
 import { PJ_327C_4A } from "./imports/PJ_327C_4A"
 import { H11L1S_TA_ } from "./imports/H11L1S_TA_"
@@ -26,7 +18,7 @@ import { A_74HC04D } from "./imports/A_74HC04D"
 import { RK09K1130AAU } from "./imports/RK09K1130AAU"
 
 export default () => (
-  <board width="90mm" height="125mm">
+  <board width="65mm" height="120mm">
     {/* ============================================================
          Nets
          ============================================================ */}
@@ -51,9 +43,33 @@ export default () => (
     <net name="HPR" />
 
     {/* ============================================================
-         Xiao RP2040 — represented as a 14-pin header module
-         Left column  (pin1..pin7):  D0..D6
-         Right column (pin14..pin8): V5, GND, V3.3, D10, D9, D8, D7
+         Mechanical: M3 mounting holes (4 corners)
+         Aligned with the Eurorack panel mounting holes
+         ============================================================ */}
+    <hole name="MOUNT_TL" diameter="3.2mm" pcbX={-27.94} pcbY={+55} />
+    <hole name="MOUNT_TR" diameter="3.2mm" pcbX={+27.94} pcbY={+55} />
+    <hole name="MOUNT_BL" diameter="3.2mm" pcbX={-27.94} pcbY={-55} />
+    <hole name="MOUNT_BR" diameter="3.2mm" pcbX={+27.94} pcbY={-55} />
+
+    {/* ============================================================
+         Silkscreen — panel-side branding
+         ============================================================ */}
+    <silkscreentext text="PARTCH" pcbX={0} pcbY={+58} fontSize="2.5mm" anchorAlignment="center" />
+    <silkscreentext text="MODULE A" pcbX={0} pcbY={+54} fontSize="1.2mm" anchorAlignment="center" />
+    <silkscreentext text="A" pcbX={+8} pcbY={+50} fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="D" pcbX={+8} pcbY={+33} fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="S" pcbX={+8} pcbY={+16} fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="R" pcbX={+8} pcbY={-1}  fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="AUDIO IN"   pcbX={+12} pcbY={-18} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="AUDIO OUT"  pcbX={+12} pcbY={-30} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="MIDI IN"    pcbX={+12} pcbY={-42} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="MIDI THRU"  pcbX={+12} pcbY={-54} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="USB" pcbX={-12} pcbY={-58} fontSize="1.0mm" anchorAlignment="center" />
+
+    {/* ============================================================
+         Xiao RP2040 — top side
+         Long axis along Y so USB-C connector points to -Y (panel bottom).
+         A small rectangular cutout aligns with the panel USB-C opening.
          ============================================================ */}
     <chip
       name="XIAO"
@@ -86,20 +102,20 @@ export default () => (
           pins: ["pin14", "pin13", "pin12", "pin11", "pin10", "pin9", "pin8"],
         },
       }}
-      pcbX={-25}
-      pcbY={20}
+      pcbX={0}
+      pcbY={-46}
+      pcbRotation={90}
+      layer="top"
     />
+    {/* USB-C panel cutout (rectangular, sits inside the board near the bottom edge) */}
+    <cutout shape="rect" width="11mm" height="5mm" pcbX={0} pcbY={-58} />
 
     {/* ============================================================
-         WM8960 SparkFun breakout — 16+16 pin module on female sockets
-         Pinout verified from SparkFun official board dimensions image
-         (2026-05-01). See docs/modules/module-a-spec.md §7.2.
-
-         Left header  L1..L16 → pin1..pin16
-         Right header R1..R16 → pin17..pin32 (top R1=pin17, bottom R16=pin32)
-
-         Board size: 25.4mm (W) × 40.64mm (H), header pitch 2.54mm,
-         left/right header inner X = ±10.16mm (from board centre).
+         WM8960 SparkFun breakout — bottom side
+         Pinout from docs/modules/module-a-spec.md §7.2 (verified from
+         SparkFun official board dimensions).
+         Real board size 25.4mm × 40.64mm; the dip32 footprint is a
+         working approximation — refine via custom footprint later.
          ============================================================ */}
     <chip
       name="WM8960"
@@ -156,36 +172,35 @@ export default () => (
           ],
         },
       }}
-      pcbX={5}
-      pcbY={20}
+      pcbX={-12}
+      pcbY={+30}
+      layer="bottom"
     />
 
     {/* ============================================================
-         ADSR potentiometers (RK09K1130AAU 10kΩ B-curve)
-         pin1 → GND, pin2 → wiper (ADC), pin3 → 3V3
+         ADSR potentiometers — top side, vertical column
+         Pitch 17mm, centred on x=0
          ============================================================ */}
-    <RK09K1130AAU name="POT_A" schX={-32} schY={-22} pcbX={-25} pcbY={-25} />
-    <RK09K1130AAU name="POT_D" schX={-18} schY={-22} pcbX={-10} pcbY={-25} />
-    <RK09K1130AAU name="POT_S" schX={-4}  schY={-22} pcbX={5}   pcbY={-25} />
-    <RK09K1130AAU name="POT_R" schX={10}  schY={-22} pcbX={20}  pcbY={-25} />
+    <RK09K1130AAU name="POT_A" schX={-32} schY={-22} pcbX={0} pcbY={+50} layer="top" />
+    <RK09K1130AAU name="POT_D" schX={-18} schY={-22} pcbX={0} pcbY={+33} layer="top" />
+    <RK09K1130AAU name="POT_S" schX={-4}  schY={-22} pcbX={0} pcbY={+16} layer="top" />
+    <RK09K1130AAU name="POT_R" schX={10}  schY={-22} pcbX={0} pcbY={-1}  layer="top" />
 
     {/* ============================================================
-         3.5mm TRS jacks (PJ-327C-4A)
-         pin1 = Tip, pin2 = Tip switch (unused), pin3 = Ring, pin4 = Sleeve
+         3.5mm TRS jacks — top side, vertical column
+         Pitch 12mm, centred on x=0, top entry (axis to +Z = panel)
          ============================================================ */}
-    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22} pcbX={36} pcbY={45} />
-    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12} pcbX={36} pcbY={28} />
-    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}  pcbX={36} pcbY={11} />
-    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8} pcbX={36} pcbY={-6} />
+    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22}  pcbX={0} pcbY={-18} layer="top" />
+    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12}  pcbX={0} pcbY={-30} layer="top" />
+    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}   pcbX={0} pcbY={-42} layer="top" />
+    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8}  pcbX={0} pcbY={-54} layer="top" />
 
     {/* ============================================================
-         MIDI input optocoupler (H11L1S, SOP-6)
-         Pin labels from the imported component:
-           AN, CAT, NC, VO, GND, VCC
+         MIDI input optocoupler (H11L1S, SOP-6) — bottom side
          ============================================================ */}
-    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={12} pcbY={20} />
+    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={+18} pcbY={-42} layer="bottom" />
 
-    {/* MIDI input current limit (220Ω) and pull-up (470Ω) */}
+    {/* MIDI input current limit (220Ω) and pull-up (470Ω) — bottom */}
     <resistor
       name="R_MIDI_IN"
       resistance="220"
@@ -193,8 +208,9 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={26}
       schY={-12}
-      pcbX={22}
-      pcbY={26}
+      pcbX={+24}
+      pcbY={-42}
+      layer="bottom"
     />
     <resistor
       name="R_MIDI_PULLUP"
@@ -204,20 +220,18 @@ export default () => (
       schX={14}
       schY={-22}
       schRotation="90deg"
-      pcbX={5}
-      pcbY={20}
+      pcbX={+18}
+      pcbY={-46}
+      layer="bottom"
     />
-    <A_1N4148WS name="D_MIDI_PROT" schX={22} schY={-18} pcbX={20} pcbY={20} />
+    <A_1N4148WS name="D_MIDI_PROT" schX={22} schY={-18} pcbX={+22} pcbY={-46} layer="bottom" />
 
     {/* ============================================================
-         Hard MIDI THRU buffer (74HC04 hex inverter, SOP-14)
-         Inverter 1 (1A → 1Y) restores MIDI polarity — H11L1 output is
-         active-LOW; inverting it once produces the standard MIDI line.
-         Inverters 2..6 are unused; their inputs are tied to GND.
+         Hard MIDI THRU buffer (74HC04 hex inverter, SOP-14) — bottom
          ============================================================ */}
-    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={-10} pcbY={0} />
+    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={-18} pcbY={-50} layer="bottom" />
 
-    {/* MIDI THRU current-limit resistors (Tip + Ring per MIDI spec) */}
+    {/* MIDI THRU current-limit resistors (Tip + Ring) — bottom */}
     <resistor
       name="R_THRU_TIP"
       resistance="220"
@@ -225,8 +239,9 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-8}
-      pcbX={26}
-      pcbY={-2}
+      pcbX={-10}
+      pcbY={-54}
+      layer="bottom"
     />
     <resistor
       name="R_THRU_RING"
@@ -235,8 +250,9 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-5}
-      pcbX={28}
-      pcbY={-10}
+      pcbX={-6}
+      pcbY={-54}
+      layer="bottom"
     />
 
     {/* ============================================================
@@ -247,7 +263,6 @@ export default () => (
     <trace from=".XIAO > .V3_3" to="net.VCC_3V3" />
     <trace from="net.VCC_3V3" to=".WM8960 > .V3_3" />
     <trace from=".XIAO > .GND" to="net.GND" />
-    {/* WM8960 has multiple GND pins; tie one each from left/right header */}
     <trace from="net.GND" to=".WM8960 > .L1_GND" />
     <trace from="net.GND" to=".WM8960 > .R1_GND" />
 
@@ -260,7 +275,7 @@ export default () => (
     <trace from="net.SCL" to=".WM8960 > .SCL" />
 
     {/* ============================================================
-         Traces — I2S (bidirectional)
+         Traces — I2S (bidirectional) + LRCK bridge
          ============================================================ */}
     <trace from=".XIAO > .D6_DACDAT" to="net.I2S_DACDAT" />
     <trace from="net.I2S_DACDAT" to=".WM8960 > .DDAT" />
@@ -270,11 +285,10 @@ export default () => (
     <trace from="net.I2S_BCLK" to=".WM8960 > .BCLK" />
     <trace from=".XIAO > .D10_LRCK" to="net.I2S_LRCK" />
     <trace from="net.I2S_LRCK" to=".WM8960 > .DLRC" />
-    {/* DAC and ADC share the LRCK on this board: bridge ALRC to DLRC */}
     <trace from="net.I2S_LRCK" to=".WM8960 > .ALRC" />
 
     {/* ============================================================
-         Traces — ADSR potentiometers
+         Traces — ADSR potentiometers (pin1=GND, pin2=wiper, pin3=3V3)
          ============================================================ */}
     <trace from=".POT_A > .pin1" to="net.GND" />
     <trace from=".POT_A > .pin3" to="net.VCC_3V3" />
@@ -297,7 +311,7 @@ export default () => (
     <trace from="net.ADC3" to=".XIAO > .D3_ADC3" />
 
     {/* ============================================================
-         Traces — Audio IN (TRS jack → WM8960 LINPUT/RINPUT)
+         Traces — Audio IN (TRS jack → WM8960 LIN1/RIN1)
          ============================================================ */}
     <trace from=".J_AUDIO_IN > .pin1" to="net.LINPUT" />
     <trace from="net.LINPUT" to=".WM8960 > .LIN1" />
@@ -317,17 +331,12 @@ export default () => (
     {/* ============================================================
          Traces — MIDI IN (TRS Type A current loop → optocoupler)
          ============================================================ */}
-    {/* Ring (current source) → 220Ω → opto anode */}
     <trace from=".J_MIDI_IN > .pin3" to=".R_MIDI_IN > .pin1" />
     <trace from=".R_MIDI_IN > .pin2" to=".U_OPTO > .AN" />
-    {/* Tip (current sink) → opto cathode */}
     <trace from=".U_OPTO > .CAT" to=".J_MIDI_IN > .pin1" />
-    {/* Sleeve → GND (Type A) */}
     <trace from=".J_MIDI_IN > .pin4" to="net.GND" />
-    {/* 1N4148WS reverse-protection across the LED */}
     <trace from=".R_MIDI_IN > .pin2" to=".D_MIDI_PROT > .K" />
     <trace from=".D_MIDI_PROT > .A" to=".U_OPTO > .CAT" />
-    {/* Opto power, pull-up, output to UART */}
     <trace from=".U_OPTO > .VCC" to="net.VCC_3V3" />
     <trace from=".U_OPTO > .GND" to="net.GND" />
     <trace from=".U_OPTO > .VO" to=".R_MIDI_PULLUP > .pin1" />
@@ -336,13 +345,12 @@ export default () => (
     <trace from="net.MIDI_RX" to=".XIAO > .D7_RX" />
 
     {/* ============================================================
-         Traces — Hard MIDI THRU (74HC04 inverter → TRS THRU jack)
+         Traces — Hard MIDI THRU (74HC04 → TRS THRU jack)
          ============================================================ */}
     <trace from="net.MIDI_RX" to=".U_THRU > .1A" />
     <trace from=".U_THRU > .1Y" to="net.MIDI_THRU_OUT" />
     <trace from="net.MIDI_THRU_OUT" to=".R_THRU_TIP > .pin1" />
     <trace from=".R_THRU_TIP > .pin2" to=".J_MIDI_THRU > .pin1" />
-    {/* Ring is the current source (3V3 through 220Ω) per MIDI spec */}
     <trace from="net.VCC_3V3" to=".R_THRU_RING > .pin1" />
     <trace from=".R_THRU_RING > .pin2" to=".J_MIDI_THRU > .pin3" />
     <trace from=".J_MIDI_THRU > .pin4" to="net.GND" />
