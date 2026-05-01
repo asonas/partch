@@ -24,3 +24,4 @@ schematic/fab/kamon/panel-base-gerbers.zip
 schematic/dist/
 .tscircuit/
 dist/
+*.blend1
