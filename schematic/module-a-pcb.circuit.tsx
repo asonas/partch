@@ -104,7 +104,7 @@ export default () => (
         },
       }}
       pcbX={0}
-      pcbY={-46}
+      pcbY={-49}
       pcbRotation={90}
       layer="top"
     />
@@ -155,15 +155,15 @@ export default () => (
          3.5mm TRS jacks — top side, vertical column
          Pitch 12mm, centred on x=0, top entry (axis to +Z = panel)
          ============================================================ */}
-    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22}  pcbX={0} pcbY={-18} layer="top" />
-    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12}  pcbX={0} pcbY={-30} layer="top" />
-    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}   pcbX={0} pcbY={-42} layer="top" />
-    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8}  pcbX={0} pcbY={-54} layer="top" />
+    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22}  pcbX={0} pcbY={-15} layer="top" />
+    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12}  pcbX={0} pcbY={-29} layer="top" />
+    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}   pcbX={0} pcbY={-43} layer="top" />
+    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8}  pcbX={0} pcbY={-57} layer="top" />
 
     {/* ============================================================
          MIDI input optocoupler (H11L1S, SOP-6) — bottom side
          ============================================================ */}
-    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={+18} pcbY={-42} layer="bottom" />
+    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={+22} pcbY={-35} layer="bottom" />
 
     {/* MIDI input current limit (220Ω) and pull-up (470Ω) — bottom */}
     <resistor
@@ -173,8 +173,8 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={26}
       schY={-12}
-      pcbX={+24}
-      pcbY={-42}
+      pcbX={+15}
+      pcbY={-35}
       layer="bottom"
     />
     <resistor
@@ -185,16 +185,16 @@ export default () => (
       schX={14}
       schY={-22}
       schRotation="90deg"
-      pcbX={+18}
-      pcbY={-46}
+      pcbX={+27}
+      pcbY={-32}
       layer="bottom"
     />
-    <A_1N4148WS name="D_MIDI_PROT" schX={22} schY={-18} pcbX={+22} pcbY={-46} layer="bottom" />
+    <A_1N4148WS name="D_MIDI_PROT" schX={22} schY={-18} pcbX={+22} pcbY={-30} layer="bottom" />
 
     {/* ============================================================
          Hard MIDI THRU buffer (74HC04 hex inverter, SOP-14) — bottom
          ============================================================ */}
-    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={-18} pcbY={-50} layer="bottom" />
+    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={-22} pcbY={-50} layer="bottom" />
 
     {/* MIDI THRU current-limit resistors (Tip + Ring) — bottom */}
     <resistor
@@ -204,8 +204,8 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-8}
-      pcbX={-10}
-      pcbY={-54}
+      pcbX={-12}
+      pcbY={-50}
       layer="bottom"
     />
     <resistor
@@ -215,8 +215,8 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-5}
-      pcbX={-6}
-      pcbY={-54}
+      pcbX={-12}
+      pcbY={-53}
       layer="bottom"
     />
 
