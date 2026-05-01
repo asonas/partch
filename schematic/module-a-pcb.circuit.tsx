@@ -16,6 +16,7 @@ import { H11L1S_TA_ } from "./imports/H11L1S_TA_"
 import { A_1N4148WS } from "./imports/A_1N4148WS"
 import { A_74HC04D } from "./imports/A_74HC04D"
 import { RK09K1130AAU } from "./imports/RK09K1130AAU"
+import { SparkFun_WM8960 } from "./imports/SparkFun_WM8960"
 
 export default () => (
   <board width="65mm" height="120mm">
@@ -112,48 +113,12 @@ export default () => (
 
     {/* ============================================================
          WM8960 SparkFun breakout — bottom side
-         Pinout from docs/modules/module-a-spec.md §7.2 (verified from
-         SparkFun official board dimensions).
-         Real board size 25.4mm × 40.64mm; the dip32 footprint is a
-         working approximation — refine via custom footprint later.
+         Custom footprint matches the real 25.4 × 40.64mm board with
+         2 × 16 pin headers. See imports/SparkFun_WM8960.tsx and
+         docs/modules/module-a-spec.md §7.2.
          ============================================================ */}
-    <chip
+    <SparkFun_WM8960
       name="WM8960"
-      footprint="dip32"
-      pinLabels={{
-        pin1: "L1_GND",
-        pin2: "BCLK",
-        pin3: "DLRC",
-        pin4: "DDAT",
-        pin5: "ALRC",
-        pin6: "ADAT",
-        pin7: "SCL",
-        pin8: "SDA",
-        pin9: "V3_3",
-        pin10: "L10_GND",
-        pin11: "L11_GND",
-        pin12: "SPKVDD",
-        pin13: "VIN",
-        pin14: "EN",
-        pin15: "L15_GND",
-        pin16: "L16_GND",
-        pin17: "R1_GND",
-        pin18: "RIN3",
-        pin19: "RIN2",
-        pin20: "RIN1",
-        pin21: "LIN1",
-        pin22: "LIN2",
-        pin23: "LIN3",
-        pin24: "MICB",
-        pin25: "HPL",
-        pin26: "OUT3",
-        pin27: "HPR",
-        pin28: "AVDD",
-        pin29: "SL_P",
-        pin30: "SL_N",
-        pin31: "SR_P",
-        pin32: "SR_N",
-      }}
       schX={5}
       schY={10}
       schPortArrangement={{
@@ -172,7 +137,7 @@ export default () => (
           ],
         },
       }}
-      pcbX={-12}
+      pcbX={-19}
       pcbY={+30}
       layer="bottom"
     />
