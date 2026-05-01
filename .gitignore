@@ -21,3 +21,6 @@ schematic/.tscircuit/
 schematic/fab/kamon/_render_*
 schematic/fab/kamon/_preview_*
 schematic/fab/kamon/panel-base-gerbers.zip
+schematic/dist/
+.tscircuit/
+dist/
