@@ -1,18 +1,29 @@
-// Seeed Studio XIAO RP2040 — through-hole socketed footprint
+// Seeed Studio XIAO RP2040 — vertical (L-socket) mount footprint
 //
-// Based on Seeed Studio XIAO RP2040 v1.3 (docs/datasheets/Seeed-Studio-
-// XIAO-RP2040-v1.3-schematic.pdf) and the standard XIAO mechanical
-// footprint:
-//   - Module body: 20.0mm (L) × 17.5mm (W)
-//   - 14 castellated pads / through-hole pins (7 per long edge)
-//   - Pin pitch: 2.54mm
-//   - Row spacing (X centre-to-centre): 17.78mm  → pads at X = ±8.89mm
-//   - Pins centred along Y, span 6 × 2.54 = 15.24mm  → Y = ±7.62..-7.62
+// Mechanical assembly:
+//   1. Solder two 1x7 right-angle female pin sockets (e.g. Akizuki
+//      g112984, 1x10 cut to 1x7) onto the main PCB at the 14 PTH pads
+//      defined below. Socket bodies sit ABOVE the PCB; their leads go
+//      INTO these PTH.
+//   2. Solder straight 1x7 male pin headers onto the XIAO RP2040
+//      castellated pads (one per long edge, 14 pins total).
+//   3. Insert the XIAO into the L-sockets so the XIAO PCB stands
+//      perpendicular to the main PCB, with USB-C connector pointing
+//      +Z (toward panel).
+//
+// PCB pad layout (matches XIAO row pitch so direct soldering also works):
+//   - 14 PTH at 2.54mm pitch, 17.78mm row spacing (pads at X = ±8.89mm)
+//   - Pins centred along Y, span 6 x 2.54 = 15.24mm (Y = -7.62..+7.62)
+//
+// L-socket body footprint (silkscreen guidance):
+//   - Body length 25.9mm along Y, thickness 2.5mm along X, height 8.5mm
+//   - Body extends OUTWARD from the row of holes (i.e. body of left
+//     socket sits at X < -8.89, body of right socket at X > +8.89)
 //
 // Pin numbering follows the standard DIP convention: pin1 top-left
-// (USB-C at +Y), going CCW. Labels match Partch's wiring convention
-// from CLAUDE.md (USB-C up: left column D0..D6, right column V5, GND,
-// V3_3, D10, D9, D8, D7).
+// (USB-C at +Y in flat-mount frame), going CCW. Labels match Partch's
+// wiring convention from CLAUDE.md (USB-C up: left column D0..D6,
+// right column V5, GND, V3_3, D10, D9, D8, D7).
 
 import type { ChipProps } from "@tscircuit/props"
 
@@ -58,38 +69,57 @@ export const Seeed_XIAO_RP2040 = (props: ChipProps<typeof pinLabels>) => {
           <platedhole portHints={["pin13"]} pcbX="8.89mm" pcbY="5.08mm"  outerDiameter="1.7mm" holeDiameter="1.0mm" shape="circle" />
           <platedhole portHints={["pin14"]} pcbX="8.89mm" pcbY="7.62mm"  outerDiameter="1.7mm" holeDiameter="1.0mm" shape="circle" />
 
-          {/* === Silkscreen body outline (20.0 × 17.5mm) === */}
+          {/* === L-socket body outlines (Akizuki g112984 1x7 cut from 1x10)
+                Body 25.9mm along Y, 2.5mm thick along X, sitting OUTSIDE
+                the pad row (away from XIAO body which spans the centre). */}
+          {/* Left L-socket body: X = -11.39 .. -8.89 (2.5mm thick) */}
           <silkscreenpath route={[
-            { x: -8.75, y:  10.0 },
-            { x:  8.75, y:  10.0 },
-            { x:  8.75, y: -10.0 },
-            { x: -8.75, y: -10.0 },
-            { x: -8.75, y:  10.0 },
+            { x: -11.39, y: -9.0 },
+            { x:  -8.89, y: -9.0 },
+            { x:  -8.89, y:  9.0 },
+            { x: -11.39, y:  9.0 },
+            { x: -11.39, y: -9.0 },
+          ]} />
+          {/* Right L-socket body: X = +8.89 .. +11.39 */}
+          <silkscreenpath route={[
+            { x:   8.89, y: -9.0 },
+            { x:  11.39, y: -9.0 },
+            { x:  11.39, y:  9.0 },
+            { x:   8.89, y:  9.0 },
+            { x:   8.89, y: -9.0 },
           ]} />
 
-          {/* === USB-C edge marker (at +Y, where the connector overhangs) === */}
+          {/* === XIAO PCB outline (standing up perpendicular to main PCB,
+                shown as ghost in plan view between the two sockets) === */}
           <silkscreenpath route={[
-            { x: -4.0, y: 11.5 },
-            { x:  4.0, y: 11.5 },
+            { x: -8.75, y:  10.5 },
+            { x:  8.75, y:  10.5 },
+            { x:  8.75, y: -10.5 },
+            { x: -8.75, y: -10.5 },
+            { x: -8.75, y:  10.5 },
           ]} />
+
+          {/* === USB-C exit direction marker (USB-C points +Z out of page) === */}
+          <silkscreentext text="USB-C ^Z" pcbX="0mm" pcbY="12.5mm" anchorAlignment="center" fontSize="0.8mm" />
 
           {/* === Pin-1 marker (top-left) === */}
           <silkscreenpath route={[
-            { x: -10.5, y:  8.5 },
-            { x: -11.0, y:  7.62 },
-            { x: -10.5, y:  6.75 },
+            { x: -12.5, y:  8.5 },
+            { x: -13.0, y:  7.62 },
+            { x: -12.5, y:  6.75 },
           ]} />
 
           {/* === Silkscreen part name === */}
           <silkscreentext text="XIAO" pcbX="0mm" pcbY="0mm" anchorAlignment="center" fontSize="2mm" />
 
-          {/* === Courtyard (slightly larger than the body) === */}
+          {/* === Courtyard (L-socket bodies span 25.9mm Y when full 1x10,
+                ~18mm when cut to 1x7). Sized with small margin. === */}
           <courtyardoutline outline={[
-            { x: -9.5, y:  11.0 },
-            { x:  9.5, y:  11.0 },
-            { x:  9.5, y: -11.0 },
-            { x: -9.5, y: -11.0 },
-            { x: -9.5, y:  11.0 },
+            { x: -12.0, y:  9.5 },
+            { x:  12.0, y:  9.5 },
+            { x:  12.0, y: -9.5 },
+            { x: -12.0, y: -9.5 },
+            { x: -12.0, y:  9.5 },
           ]} />
         </footprint>
       }

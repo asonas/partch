@@ -59,19 +59,20 @@ export default () => (
     <silkscreentext text="PARTCH" pcbX={0} pcbY={+58} fontSize="2.5mm" anchorAlignment="center" />
     <silkscreentext text="MODULE A" pcbX={0} pcbY={+54} fontSize="1.2mm" anchorAlignment="center" />
     <silkscreentext text="A" pcbX={+8} pcbY={+50} fontSize="1.5mm" anchorAlignment="center" />
-    <silkscreentext text="D" pcbX={+8} pcbY={+33} fontSize="1.5mm" anchorAlignment="center" />
-    <silkscreentext text="S" pcbX={+8} pcbY={+16} fontSize="1.5mm" anchorAlignment="center" />
-    <silkscreentext text="R" pcbX={+8} pcbY={-1}  fontSize="1.5mm" anchorAlignment="center" />
-    <silkscreentext text="AUDIO IN"   pcbX={+12} pcbY={-18} fontSize="1.0mm" anchorAlignment="center" />
-    <silkscreentext text="AUDIO OUT"  pcbX={+12} pcbY={-30} fontSize="1.0mm" anchorAlignment="center" />
-    <silkscreentext text="MIDI IN"    pcbX={+12} pcbY={-42} fontSize="1.0mm" anchorAlignment="center" />
-    <silkscreentext text="MIDI THRU"  pcbX={+12} pcbY={-54} fontSize="1.0mm" anchorAlignment="center" />
-    <silkscreentext text="USB" pcbX={-15} pcbY={-58} fontSize="1.0mm" anchorAlignment="center" />
-
+    <silkscreentext text="D" pcbX={+8} pcbY={+36} fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="S" pcbX={+8} pcbY={+22} fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="R" pcbX={+8} pcbY={+8}  fontSize="1.5mm" anchorAlignment="center" />
+    <silkscreentext text="AUDIO IN"   pcbX={+12} pcbY={-8}  fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="AUDIO OUT"  pcbX={+12} pcbY={-23.5} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="MIDI IN"    pcbX={+12} pcbY={-39} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="MIDI THRU"  pcbX={+12} pcbY={-54.5} fontSize="1.0mm" anchorAlignment="center" />
     {/* ============================================================
-         Xiao RP2040 — top side
-         Long axis along Y so USB-C connector points to -Y (panel bottom).
-         A small rectangular cutout aligns with the panel USB-C opening.
+         Xiao RP2040 — top side, vertical (L-socket) mount.
+         The XIAO stands perpendicular to the main PCB on two 1x7
+         right-angle female sockets so its USB-C connector points
+         +Z (toward the panel). Panel needs a hole at the same XY
+         position for cable access; no cutout in the main PCB.
+         See imports/Seeed_XIAO_RP2040.tsx for the assembly notes.
          ============================================================ */}
     <Seeed_XIAO_RP2040
       name="XIAO"
@@ -88,12 +89,13 @@ export default () => (
         },
       }}
       pcbX={-15}
-      pcbY={-49}
-      pcbRotation={180}
+      pcbY={-45}
+      pcbRotation={90}
       layer="top"
     />
-    {/* USB-C panel cutout — aligned with XIAO USB-C connector (off-centre left) */}
-    <cutout shape="rect" width="11mm" height="5mm" pcbX={-15} pcbY={-58} />
+    {/* No PCB cutout: USB-C exits perpendicular to the board (vertical
+        mount via L-sockets). The panel will have a circular cable hole
+        directly above this XIAO position. */}
 
     {/* ============================================================
          WM8960 SparkFun breakout — bottom side
@@ -131,23 +133,23 @@ export default () => (
          Pitch 17mm, centred on x=0
          ============================================================ */}
     <RK09K1130AAU name="POT_A" schX={-32} schY={-22} pcbX={0} pcbY={+50} layer="top" />
-    <RK09K1130AAU name="POT_D" schX={-18} schY={-22} pcbX={0} pcbY={+33} layer="top" />
-    <RK09K1130AAU name="POT_S" schX={-4}  schY={-22} pcbX={0} pcbY={+16} layer="top" />
-    <RK09K1130AAU name="POT_R" schX={10}  schY={-22} pcbX={0} pcbY={-1}  layer="top" />
+    <RK09K1130AAU name="POT_D" schX={-18} schY={-22} pcbX={0} pcbY={+36} layer="top" />
+    <RK09K1130AAU name="POT_S" schX={-4}  schY={-22} pcbX={0} pcbY={+22} layer="top" />
+    <RK09K1130AAU name="POT_R" schX={10}  schY={-22} pcbX={0} pcbY={+8}  layer="top" />
 
     {/* ============================================================
          3.5mm TRS jacks — top side, vertical column
          Pitch 12mm, centred on x=0, top entry (axis to +Z = panel)
          ============================================================ */}
-    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22}  pcbX={0} pcbY={-15} layer="top" />
-    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12}  pcbX={0} pcbY={-29} layer="top" />
-    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}   pcbX={0} pcbY={-43} layer="top" />
-    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8}  pcbX={0} pcbY={-57} layer="top" />
+    <PJ_327C_4A name="J_AUDIO_IN"  schX={32} schY={22}  pcbX={0} pcbY={-8}    layer="top" />
+    <PJ_327C_4A name="J_AUDIO_OUT" schX={32} schY={12}  pcbX={0} pcbY={-23.5} layer="top" />
+    <PJ_327C_4A name="J_MIDI_IN"   schX={32} schY={2}   pcbX={0} pcbY={-39}   layer="top" />
+    <PJ_327C_4A name="J_MIDI_THRU" schX={32} schY={-8}  pcbX={0} pcbY={-54.5} layer="top" />
 
     {/* ============================================================
          MIDI input optocoupler (H11L1S, SOP-6) — bottom side
          ============================================================ */}
-    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={+22} pcbY={-35} layer="bottom" />
+    <H11L1S_TA_ name="U_OPTO" schX={20} schY={-15} pcbX={+22} pcbY={-38} layer="bottom" />
 
     {/* MIDI input current limit (220Ω) and pull-up (470Ω) — bottom */}
     <resistor
@@ -158,7 +160,7 @@ export default () => (
       schX={26}
       schY={-12}
       pcbX={+15}
-      pcbY={-35}
+      pcbY={-38}
       layer="bottom"
     />
     <resistor
@@ -169,8 +171,8 @@ export default () => (
       schX={14}
       schY={-22}
       schRotation="90deg"
-      pcbX={+27}
-      pcbY={-32}
+      pcbX={+30}
+      pcbY={-38}
       layer="bottom"
     />
     <A_1N4148WS name="D_MIDI_PROT" schX={22} schY={-18} pcbX={+22} pcbY={-30} layer="bottom" />
