@@ -17,6 +17,7 @@ import { A_1N4148WS } from "./imports/A_1N4148WS"
 import { A_74HC04D } from "./imports/A_74HC04D"
 import { RK09K1130AAU } from "./imports/RK09K1130AAU"
 import { SparkFun_WM8960 } from "./imports/SparkFun_WM8960"
+import { Seeed_XIAO_RP2040 } from "./imports/Seeed_XIAO_RP2040"
 
 export default () => (
   <board width="65mm" height="120mm">
@@ -65,32 +66,15 @@ export default () => (
     <silkscreentext text="AUDIO OUT"  pcbX={+12} pcbY={-30} fontSize="1.0mm" anchorAlignment="center" />
     <silkscreentext text="MIDI IN"    pcbX={+12} pcbY={-42} fontSize="1.0mm" anchorAlignment="center" />
     <silkscreentext text="MIDI THRU"  pcbX={+12} pcbY={-54} fontSize="1.0mm" anchorAlignment="center" />
-    <silkscreentext text="USB" pcbX={-12} pcbY={-58} fontSize="1.0mm" anchorAlignment="center" />
+    <silkscreentext text="USB" pcbX={-15} pcbY={-58} fontSize="1.0mm" anchorAlignment="center" />
 
     {/* ============================================================
          Xiao RP2040 — top side
          Long axis along Y so USB-C connector points to -Y (panel bottom).
          A small rectangular cutout aligns with the panel USB-C opening.
          ============================================================ */}
-    <chip
+    <Seeed_XIAO_RP2040
       name="XIAO"
-      footprint="dip14"
-      pinLabels={{
-        pin1: "D0_ADC0",
-        pin2: "D1_ADC1",
-        pin3: "D2_ADC2",
-        pin4: "D3_ADC3",
-        pin5: "D4_SDA",
-        pin6: "D5_SCL",
-        pin7: "D6_DACDAT",
-        pin8: "D7_RX",
-        pin9: "D8_BCLK",
-        pin10: "D9_ADCDAT",
-        pin11: "D10_LRCK",
-        pin12: "V3_3",
-        pin13: "GND",
-        pin14: "V5",
-      }}
       schX={-30}
       schY={10}
       schPortArrangement={{
@@ -103,13 +87,13 @@ export default () => (
           pins: ["pin14", "pin13", "pin12", "pin11", "pin10", "pin9", "pin8"],
         },
       }}
-      pcbX={0}
+      pcbX={-15}
       pcbY={-49}
-      pcbRotation={90}
+      pcbRotation={180}
       layer="top"
     />
-    {/* USB-C panel cutout (rectangular, sits inside the board near the bottom edge) */}
-    <cutout shape="rect" width="11mm" height="5mm" pcbX={0} pcbY={-58} />
+    {/* USB-C panel cutout — aligned with XIAO USB-C connector (off-centre left) */}
+    <cutout shape="rect" width="11mm" height="5mm" pcbX={-15} pcbY={-58} />
 
     {/* ============================================================
          WM8960 SparkFun breakout — bottom side
@@ -194,7 +178,7 @@ export default () => (
     {/* ============================================================
          Hard MIDI THRU buffer (74HC04 hex inverter, SOP-14) — bottom
          ============================================================ */}
-    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={-22} pcbY={-50} layer="bottom" />
+    <A_74HC04D name="U_THRU" schX={5} schY={-15} pcbX={+18} pcbY={-15} layer="bottom" />
 
     {/* MIDI THRU current-limit resistors (Tip + Ring) — bottom */}
     <resistor
@@ -204,8 +188,8 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-8}
-      pcbX={-12}
-      pcbY={-50}
+      pcbX={+10}
+      pcbY={-15}
       layer="bottom"
     />
     <resistor
@@ -215,8 +199,8 @@ export default () => (
       supplierPartNumbers={{ jlcpcb: ["C23345"] }}
       schX={24}
       schY={-5}
-      pcbX={-12}
-      pcbY={-53}
+      pcbX={+10}
+      pcbY={-18}
       layer="bottom"
     />
 
