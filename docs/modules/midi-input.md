@@ -40,24 +40,28 @@ H11L1 はシュミットトリガ出力付きのオプトカプラ IC。通常�
 
 ## パーツリスト
 
-| 部品 | 値/型番 | JLCPCB 部品番号 | フットプリント | 数量 | 備考 |
-|------|---------|----------------|--------------|------|------|
-| オプトカプラ | H11L1S(TA) | C78589 | SOP-6 | 1 | シュミットトリガ出力、tsci import 済み |
-| 抵抗 (電流制限) | 220Ω | C23345 | 0603 | 1 | MIDI 入力電流制限 |
-| 抵抗 (プルアップ) | 470Ω | C23162 | 0603 | 1 | 出力を 3.3V にプルアップ |
-| ダイオード (保護) | 1N4148WS | C2128 | SOD-323 | 1 | 逆電圧保護、tsci import 済み |
-| TRS ジャック | PJ-327C-4A | C145813 | SMD | 1 | 3.5mm TRRS、tsci import 済み |
+
+| 部品         | 値/型番       | JLCPCB 部品番号 | フットプリント | 数量  | 備考                        |
+| ---------- | ---------- | ----------- | ------- | --- | ------------------------- |
+| オプトカプラ     | H11L1S(TA) | C78589      | SOP-6   | 1   | シュミットトリガ出力、tsci import 済み |
+| 抵抗 (電流制限)  | 220Ω       | C23345      | 0603    | 1   | MIDI 入力電流制限               |
+| 抵抗 (プルアップ) | 470Ω       | C23162      | 0603    | 1   | 出力を 3.3V にプルアップ           |
+| ダイオード (保護) | 1N4148WS   | C2128       | SOD-323 | 1   | 逆電圧保護、tsci import 済み      |
+| TRS ジャック   | PJ-327C-4A | C145813     | SMD     | 1   | 3.5mm TRRS、tsci import 済み |
+
 
 データシート: `docs/datasheets/PJ-327C-4A-datasheet.pdf`
 
 ### PJ-327C-4A ピン割り当て（データシートより）
 
-| インポート pin | データシート pin | 接点 | MIDI での用途 |
-|--------------|----------------|------|-------------|
-| pin1 | 5 | Tip | Current sink |
-| pin2 | 6 | Tip Switch | 未使用 |
-| pin3 | 3 | Ring | Current source |
-| pin4 | 4 | Sleeve | Shield (未使用) |
+
+| インポート pin | データシート pin | 接点         | MIDI での用途      |
+| --------- | ---------- | ---------- | -------------- |
+| pin1      | 5          | Tip        | Current sink   |
+| pin2      | 6          | Tip Switch | 未使用            |
+| pin3      | 3          | Ring       | Current source |
+| pin4      | 4          | Sleeve     | Shield (未使用)   |
+
 
 ## ブレッドボード版の配線手順
 
@@ -72,13 +76,17 @@ H11L1 はシュミットトリガ出力付きのオプトカプラ IC。通常�
 
 ### H11L1 DIP6 ピン配置
 
+出典: `docs/datasheets/H11L1-datasheet.pdf` (Fairchild H11L1/H11L2/H11L3、Equivalent Circuit)
+
 ```
        ┌───U───┐
-  1 ──│● ANODE  VCC 6│── 3.3V (Xiao 3V3)
-  2 ──│ CATHODE  OUT 5│── → Xiao D7 (GP1) + 470Ω → 3.3V
-  3 ──│ NC      GND 4│── GND (Xiao GND)
+  1 ──│● ANODE   VCC 6│── 3.3V (Xiao 3V3)
+  2 ──│ CATHODE  GND 5│── GND (Xiao GND)
+  3 ──│ NC       VO  4│── → Xiao D7 (GP1) + 470Ω → 3.3V
        └───────┘
 ```
+
+**注意**: 出力 (VO) は pin4、GND は pin5。過去の本ドキュメントには pin4=GND / pin5=OUTPUT という誤記があった。SOP-6 の H11L1S も同じ配置 (pin4=VO, pin5=GND, pin6=VCC)。
 
 ### ブレッドボード配線
 
@@ -99,19 +107,21 @@ H11L1:
   pin1 (ANODE)   ← 220Ω ← TRS Ring
   pin2 (CATHODE) ← 1N4148 カソード
   pin3 (NC)      - 未接続
-  pin4 (GND)     → GND レール
-  pin5 (OUTPUT)  → Xiao D7 (GP1)
+  pin4 (VO)      → Xiao D7 (GP1)
                    → 470Ω → 3.3V レール
+  pin5 (GND)     → GND レール
   pin6 (VCC)     → 3.3V レール
 ```
 
 ### Xiao 側の接続まとめ
 
-| Xiao ピン | 接続先 |
-|-----------|--------|
-| D7 (GP1)  | H11L1 pin5 (OUTPUT) |
-| 3V3       | H11L1 pin6 (VCC) + 470Ω プルアップ |
-| GND       | H11L1 pin4 (GND) |
+
+| Xiao ピン  | 接続先                           |
+| -------- | ----------------------------- |
+| D7 (GP1) | H11L1 pin4 (VO)               |
+| 3V3      | H11L1 pin6 (VCC) + 470Ω プルアップ |
+| GND      | H11L1 pin5 (GND)              |
+
 
 既存の WM8960 接続 (D4, D5, D6, D8, D10, 5V, 3V3, GND) はそのまま維持。
 
@@ -121,13 +131,15 @@ H11L1:
 
 ## 製造版との差異
 
-| 項目 | ブレッドボード版 | 製造版 (PCB) |
-|------|---------------|-------------|
-| H11L1 | DIP6 (スルーホール) | SOP-6 (SMD, C78589) |
-| 抵抗 | スルーホール 1/4W | 0603 SMD |
-| ダイオード | スルーホール 1N4148 | SOD-323 1N4148WS (C2128) |
+
+| 項目       | ブレッドボード版      | 製造版 (PCB)                     |
+| -------- | ------------- | ----------------------------- |
+| H11L1    | DIP6 (スルーホール) | SOP-6 (SMD, C78589)           |
+| 抵抗       | スルーホール 1/4W   | 0603 SMD                      |
+| ダイオード    | スルーホール 1N4148 | SOD-323 1N4148WS (C2128)      |
 | TRS ジャック | パネルマウント + ワイヤ | PCB マウント PJ-327C-4A (C145813) |
-| 接続 | ジャンパワイヤ | PCB トレース |
+| 接続       | ジャンパワイヤ       | PCB トレース                      |
+
 
 ## ファームウェア設定
 
@@ -139,11 +151,13 @@ gpio_set_function(1, GPIO_FUNC_UART);  // GP1 = UART0 RX
 
 ## TRS MIDI Type A の規格
 
-| TRS 端子 | MIDI DIN 5 ピン | 信号 |
-|----------|----------------|------|
-| Tip      | Pin 5          | Current sink |
-| Ring     | Pin 4          | Current source (+5V) |
-| Sleeve   | Pin 2          | Shield/GND |
+
+| TRS 端子 | MIDI DIN 5 ピン | 信号                   |
+| ------ | ------------- | -------------------- |
+| Tip    | Pin 5         | Current sink         |
+| Ring   | Pin 4         | Current source (+5V) |
+| Sleeve | Pin 2         | Shield/GND           |
+
 
 OXI One、Korg、Make Noise 等が Type A を採用（MIDI 協会公式標準）。
 Arturia、Novation は Type B（Tip と Ring が逆）なので注意。
