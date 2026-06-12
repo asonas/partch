@@ -22,8 +22,14 @@
 //   - RK09D: docs/datasheets/RK09K-RK09D-ALPS-datasheet.pdf (端子 2.5mm ピッチ)
 //   - H11L1M: docs/datasheets/H11L1-datasheet.pdf (1=AN, 2=CAT, 3=NC, 4=VO, 5=GND, 6=VCC)
 //   - PCM5102A 周辺回路: docs/datasheets/PCM5102A-datasheet.pdf Figure 33
+//
+// Eurorack 電源 (docs/modules/eurorack-format.md):
+//   10ピン IDC (+12V) -> 1N4148 逆挿し保護 -> AMS1117-5.0 -> +5V -> Xiao V5 ピン
+//   Xiao は VBUS と 5V ピンの間にダイオードがあるため USB と同時接続しても安全
+//   (外部 5.0V > VBUS-Vf となり AMS1117 側が優先供給される)。-12V は未使用。
 
 import type { ChipProps } from "tscircuit"
+import { AMS1117_5_0 } from "./imports/AMS1117_5_0"
 
 // === Xiao RP2040 ソケット (USB を上に見て pin1=D0 が左上、反時計回り) ===
 const xiaoPinLabels = {
@@ -289,6 +295,72 @@ const PotRK09 = (props: ChipProps<typeof potPinLabels>) => (
   />
 )
 
+// === Eurorack 電源ヘッダ (10ピン IDC、2x5、2.54mm ピッチ) ===
+// pin1/2 = -12V (赤ストライプ側、未使用)、pin3-8 = GND、pin9/10 = +12V
+// 奇数ピンが下段 (pin1 左下)、偶数ピンが上段
+const idcPinLabels = {
+  pin1: "M12V_A",
+  pin2: "M12V_B",
+  pin3: "GND_A",
+  pin4: "GND_B",
+  pin5: "GND_C",
+  pin6: "GND_D",
+  pin7: "GND_E",
+  pin8: "GND_F",
+  pin9: "P12V_A",
+  pin10: "P12V_B",
+} as const
+
+const EurorackPowerHeader = (props: ChipProps<typeof idcPinLabels>) => (
+  <chip
+    {...props}
+    pinLabels={idcPinLabels}
+    pinAttributes={{
+      P12V_A: { providesPower: true },
+    }}
+    footprint={
+      <footprint>
+        {Array.from({ length: 5 }, (_, i) => (
+          <platedhole
+            shape="circle"
+            holeDiameter="1mm"
+            outerDiameter="1.7mm"
+            pcbX={-5.08 + i * 2.54}
+            pcbY={-1.27}
+            portHints={[`pin${i * 2 + 1}`]}
+          />
+        ))}
+        {Array.from({ length: 5 }, (_, i) => (
+          <platedhole
+            shape="circle"
+            holeDiameter="1mm"
+            outerDiameter="1.7mm"
+            pcbX={-5.08 + i * 2.54}
+            pcbY={1.27}
+            portHints={[`pin${i * 2 + 2}`]}
+          />
+        ))}
+        {/* シュラウド付きボックスヘッダの外形 20.3 x 8.9mm */}
+        <silkscreenrect pcbX={0} pcbY={0} width="20.3mm" height="8.9mm" />
+        {/* pin1 マーカーと極性表示 (赤ストライプ = -12V 側) */}
+        <silkscreentext text="1" pcbX={-6.5} pcbY={-1.27} fontSize={1} />
+        <silkscreentext text="-12V" pcbX={-5.08} pcbY={-5.8} fontSize={1.2} />
+        <silkscreentext text="+12V" pcbX={5.08} pcbY={-5.8} fontSize={1.2} />
+      </footprint>
+    }
+    schPinArrangement={{
+      leftSide: {
+        direction: "top-to-bottom",
+        pins: ["pin9", "pin10", "pin1", "pin2"],
+      },
+      rightSide: {
+        direction: "top-to-bottom",
+        pins: ["pin3", "pin4", "pin5", "pin6", "pin7", "pin8"],
+      },
+    }}
+  />
+)
+
 export default () => (
   <board width="59.5mm" height="95mm">
     <net name="VCC_3V3" />
@@ -297,6 +369,9 @@ export default () => (
     <net name="I2S_BCK" />
     <net name="I2S_DIN" />
     <net name="I2S_LRCK" />
+    <net name="VCC_5V" />
+    <net name="VCC_12V" />
+    <net name="REG_VIN" />
 
     {/* ===== 部品名シルク (ソケット実装する IC / ヘッダの識別用) ===== */}
     <silkscreentext text="H11L1M" pcbX={-10} pcbY={26.3} fontSize={1.4} layer="top" />
@@ -486,6 +561,46 @@ export default () => (
       schRotation={90}
       pcbX={27.5}
       pcbY={13}
+      pcbRotation={90}
+    />
+
+    {/* ===== Eurorack 電源回路 (MIDI IN とポットの間の余白) ===== */}
+    {/* J5: 10ピン IDC ヘッダ。-12V 側 (pin1/2) が基板左端向き */}
+    <EurorackPowerHeader name="J5" schX={-22} schY={26} pcbX={-17.5} pcbY={18.5} />
+    {/* D2: 1N4148 逆挿し保護 (+12V ライン直列。電圧降下 ~0.7V、消費 100mA 以下なので許容) */}
+    <diode
+      name="D2"
+      footprint="axial_p7.62mm"
+      schX={-15}
+      schY={25}
+      pcbX={-6}
+      pcbY={18.5}
+      pcbRotation={90}
+    />
+    {/* U5: AMS1117-5.0 (SOT-223)。pin1=GND, pin2=VOUT, pin3=VIN, TAB=VOUT */}
+    <AMS1117_5_0 name="U5" schX={-10} schY={26} pcbX={5} pcbY={14.5} />
+    {/* C14: 12V 入力側 10uF */}
+    <capacitor
+      name="C14"
+      capacitance="10uF"
+      polarized
+      footprint="electrolytic_d5mm_p2mm"
+      schX={-15}
+      schY={28}
+      pcbX={-1.5}
+      pcbY={24}
+      pcbRotation={90}
+    />
+    {/* C15: 5V 出力側 10uF (Xiao V5 ピン近く) */}
+    <capacitor
+      name="C15"
+      capacitance="10uF"
+      polarized
+      footprint="electrolytic_d5mm_p2mm"
+      schX={-6}
+      schY={28}
+      pcbX={7.5}
+      pcbY={-16}
       pcbRotation={90}
     />
 
@@ -806,5 +921,27 @@ export default () => (
     <trace from=".J4 > .SDA" to=".U1 > .D4_SDA" />
     <trace from=".J4 > .SCL" to=".U1 > .D5_SCL" />
     <trace from=".J4 > .GND" to="net.GND" />
+
+    {/* --- Eurorack 電源: +12V -> D2 -> AMS1117-5.0 -> +5V -> Xiao V5 --- */}
+    <trace from=".J5 > .P12V_A" to="net.VCC_12V" />
+    <trace from=".J5 > .P12V_B" to="net.VCC_12V" />
+    <trace from=".J5 > .GND_A" to="net.GND" />
+    <trace from=".J5 > .GND_B" to="net.GND" />
+    <trace from=".J5 > .GND_C" to="net.GND" />
+    <trace from=".J5 > .GND_D" to="net.GND" />
+    <trace from=".J5 > .GND_E" to="net.GND" />
+    <trace from=".J5 > .GND_F" to="net.GND" />
+    {/* -12V (pin1/2) は未使用のため非接続 */}
+    <trace from=".D2 > .anode" to="net.VCC_12V" />
+    <trace from=".D2 > .cathode" to="net.REG_VIN" />
+    <trace from=".C14 > .pos" to="net.REG_VIN" />
+    <trace from=".C14 > .neg" to="net.GND" />
+    <trace from=".U5 > .VIN" to="net.REG_VIN" />
+    <trace from=".U5 > .pin1" to="net.GND" />
+    <trace from=".U5 > .pin2" to="net.VCC_5V" />
+    <trace from=".U5 > .TAB" to="net.VCC_5V" />
+    <trace from=".C15 > .pos" to="net.VCC_5V" />
+    <trace from=".C15 > .neg" to="net.GND" />
+    <trace from=".U1 > .V5" to="net.VCC_5V" />
   </board>
 )
