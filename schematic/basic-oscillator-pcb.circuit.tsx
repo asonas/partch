@@ -173,7 +173,10 @@ const jackKitPinLabels = {
   pin4: "L",
 } as const
 
-const JackKit35 = (props: ChipProps<typeof jackKitPinLabels>) => (
+const JackKit35 = ({
+  label,
+  ...props
+}: ChipProps<typeof jackKitPinLabels> & { label?: string }) => (
   <chip
     {...props}
     pinLabels={jackKitPinLabels}
@@ -192,6 +195,10 @@ const JackKit35 = (props: ChipProps<typeof jackKitPinLabels>) => (
         {/* 垂直に立てたキット基板 (18mm 幅) の占有ライン */}
         <silkscreenrect pcbX={0} pcbY={0} width="18mm" height="2.5mm" />
         <silkscreentext text="R G G L" pcbX={0} pcbY={2.2} fontSize={1} />
+        {/* ジャックの用途ラベル */}
+        {label ? (
+          <silkscreentext text={label} pcbX={0} pcbY={-2.4} fontSize={1.4} />
+        ) : null}
       </footprint>
     }
     schPinArrangement={{
@@ -291,6 +298,12 @@ export default () => (
     <net name="I2S_DIN" />
     <net name="I2S_LRCK" />
 
+    {/* ===== 部品名シルク (ソケット実装する IC / ヘッダの識別用) ===== */}
+    <silkscreentext text="H11L1M" pcbX={-10} pcbY={26.3} fontSize={1.4} layer="top" />
+    <silkscreentext text="74HC04" pcbX={10} pcbY={17.8} fontSize={1.4} layer="top" />
+    <silkscreentext text="I2C EXT" pcbX={16} pcbY={-11.6} fontSize={1.2} layer="top" />
+    <silkscreentext text="3V3 SDA SCL GND" pcbX={16} pcbY={-16.2} fontSize={0.9} layer="top" />
+
     {/* ===== M3 マウント穴 (Eurorack 12HP 想定、四隅) ===== */}
     <hole diameter="3.2mm" pcbX={-26.5} pcbY={44} />
     <hole diameter="3.2mm" pcbX={26.5} pcbY={44} />
@@ -301,13 +314,13 @@ export default () => (
     <XiaoRP2040 name="U1" schX={0} schY={0} pcbX={16} pcbY={-30} pcbRotation={180} />
 
     {/* ===== MIDI IN ジャック (Type A: Tip=sink, Ring=source) ===== */}
-    <JackKit35 name="J1" schX={-22} schY={7} pcbX={-14} pcbY={41} />
+    <JackKit35 name="J1" label="MIDI IN" schX={-22} schY={7} pcbX={-14} pcbY={41} />
 
     {/* ===== MIDI THRU ジャック ===== */}
-    <JackKit35 name="J2" schX={-22} schY={15} pcbX={14} pcbY={41} />
+    <JackKit35 name="J2" label="MIDI THRU" schX={-22} schY={15} pcbX={14} pcbY={41} />
 
     {/* ===== AUDIO OUT ジャック ===== */}
-    <JackKit35 name="J3" schX={26} schY={-4} pcbX={-14} pcbY={-42} />
+    <JackKit35 name="J3" label="AUDIO OUT" schX={26} schY={-4} pcbX={-14} pcbY={-42} />
 
     {/* ===== MIDI 入力回路 ===== */}
     {/* R1: MIDI 電流制限 220Ω */}
