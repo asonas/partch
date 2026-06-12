@@ -388,7 +388,7 @@ const EurorackPowerHeader = (props: ChipProps<typeof idcPinLabels>) => (
 )
 
 export default () => (
-  <board width="59.5mm" height="95mm">
+  <board width="59.5mm" height="95mm" autorouterEffortLevel="5x">
     <net name="VCC_3V3" />
     <net name="GND" />
     <net name="MIDI_RX" />
