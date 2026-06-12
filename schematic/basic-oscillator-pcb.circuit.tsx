@@ -637,7 +637,7 @@ export default () => (
     <PotRK09 name="VR4" schX={-22} schY={-24} pcbX={21.75} pcbY={6} pcbRotation={90} />
 
     {/* ===== PCM5102A DAC とその周辺回路 ===== */}
-    <Pcm5102aKit name="U4" schX={13} schY={-2} pcbX={-15.5} pcbY={-14} pcbRotation={90} />
+    <Pcm5102aKit name="U4" schX={13} schY={-2} pcbX={-15.5} pcbY={-14} pcbRotation={-90} />
 
     {/* チャージポンプ用フライングキャパシタ 2.2uF (CAPP-CAPM 間) */}
     <capacitor
@@ -723,7 +723,7 @@ export default () => (
       footprint="radial_d5mm_p2.54mm"
       schX={16}
       schY={3}
-      pcbX={-13.5}
+      pcbX={-6}
       pcbY={-26}
       pcbRotation={90}
     />
