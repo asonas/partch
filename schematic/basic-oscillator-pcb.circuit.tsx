@@ -295,6 +295,32 @@ const PotRK09 = (props: ChipProps<typeof potPinLabels>) => (
   />
 )
 
+// === 10uF 電解コンデンサ (ルビコン PX、径 5mm、リードピッチ 2mm) のフットプリント ===
+// 標準の electrolytic_d5mm_p2mm はパッド外径 2mm でパッド同士が接触するため、
+// 穴 0.8mm / パッド 1.5mm (ギャップ 0.5mm) のカスタム定義を使う。pin1 = +
+const ecapFootprint = () => (
+  <footprint>
+    <platedhole
+      shape="circle"
+      holeDiameter="0.8mm"
+      outerDiameter="1.5mm"
+      pcbX={-1}
+      pcbY={0}
+      portHints={["pin1"]}
+    />
+    <platedhole
+      shape="circle"
+      holeDiameter="0.8mm"
+      outerDiameter="1.5mm"
+      pcbX={1}
+      pcbY={0}
+      portHints={["pin2"]}
+    />
+    <silkscreencircle pcbX={0} pcbY={0} radius="2.5mm" />
+    <silkscreentext text="+" pcbX={-2.4} pcbY={1.9} fontSize={1.2} />
+  </footprint>
+)
+
 // === Eurorack 電源ヘッダ (10ピン IDC、2x5、2.54mm ピッチ) ===
 // pin1/2 = -12V (赤ストライプ側、未使用)、pin3-8 = GND、pin9/10 = +12V
 // 奇数ピンが下段 (pin1 左下)、偶数ピンが上段
@@ -584,7 +610,7 @@ export default () => (
       name="C14"
       capacitance="10uF"
       polarized
-      footprint="electrolytic_d5mm_p2mm"
+      footprint={ecapFootprint()}
       schX={-15}
       schY={28}
       pcbX={-1.5}
@@ -596,7 +622,7 @@ export default () => (
       name="C15"
       capacitance="10uF"
       polarized
-      footprint="electrolytic_d5mm_p2mm"
+      footprint={ecapFootprint()}
       schX={-6}
       schY={28}
       pcbX={7.5}
@@ -661,7 +687,7 @@ export default () => (
       name="C7"
       capacitance="10uF"
       polarized
-      footprint="electrolytic_d5mm_p2mm"
+      footprint={ecapFootprint()}
       schX={7}
       schY={3}
       pcbX={-25.5}
@@ -683,7 +709,7 @@ export default () => (
       name="C9"
       capacitance="10uF"
       polarized
-      footprint="electrolytic_d5mm_p2mm"
+      footprint={ecapFootprint()}
       schX={13}
       schY={3}
       pcbX={-19.5}
@@ -705,7 +731,7 @@ export default () => (
       name="C11"
       capacitance="10uF"
       polarized
-      footprint="electrolytic_d5mm_p2mm"
+      footprint={ecapFootprint()}
       schX={19}
       schY={3}
       pcbX={-13.5}
