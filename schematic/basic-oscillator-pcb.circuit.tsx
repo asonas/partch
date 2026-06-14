@@ -405,6 +405,16 @@ export default () => (
     <silkscreentext text="I2C EXT" pcbX={16} pcbY={-11.6} fontSize={1.2} layer="top" />
     <silkscreentext text="3V3 SDA SCL GND" pcbX={16} pcbY={-16.2} fontSize={0.9} layer="top" />
 
+    {/* ===== 実装面の指示シルク (表面=パネル側、裏面=バスボード側) =====
+        操作系・全回路は表面に実装。電源 IDC (J5) のみ裏面 (バスボード側) に実装する。
+        詳細は docs/modules/basic-oscillator.md「部品の実装面（表面 / 裏面）」を参照。 */}
+    {/* グローバルな凡例は MIDI ジャック間の上端中央 (空きスペース) に置く。
+        下端右は Xiao の USB シルクと干渉するため避ける。 */}
+    <silkscreentext text="PARTS = TOP" pcbX={0} pcbY={46} fontSize={0.9} layer="top" />
+    <silkscreentext text="J5 PWR = BOTTOM" pcbX={0} pcbY={43.7} fontSize={0.9} layer="top" />
+    {/* J5 のすぐ近くにも裏面実装の注意を出す */}
+    <silkscreentext text="-> MOUNT ON BOTTOM" pcbX={-17.5} pcbY={24.5} fontSize={1} layer="top" />
+
     {/* ===== M3 マウント穴 (Eurorack 12HP 想定、四隅) ===== */}
     <hole diameter="3.2mm" pcbX={-26.5} pcbY={44} />
     <hole diameter="3.2mm" pcbX={26.5} pcbY={44} />
