@@ -649,15 +649,16 @@ export default () => (
     {/* ===== PCM5102A DAC とその周辺回路 ===== */}
     <Pcm5102aKit name="U4" schX={13} schY={-2} pcbX={-15.5} pcbY={-14} pcbRotation={-90} />
 
-    {/* チャージポンプ用フライングキャパシタ 2.2uF (CAPP-CAPM 間) */}
+    {/* チャージポンプ用フライングキャパシタ 2.2uF (CAPP-CAPM 間)。
+        CPVDD 隣接スペースを C6 に空けるため右へ退避 (旧 0.5,-8 → 3.5,-9) */}
     <capacitor
       name="C3"
       capacitance="2.2uF"
       footprint="radial_d5mm_p2.54mm"
       schX={7}
       schY={-7}
-      pcbX={0.5}
-      pcbY={-8}
+      pcbX={3.5}
+      pcbY={-9}
       pcbRotation={90}
     />
     {/* VNEG デカップリング 2.2uF */}
@@ -682,16 +683,17 @@ export default () => (
       pcbY={-20}
       pcbRotation={90}
     />
-    {/* CPVDD: 0.1uF + 10uF */}
+    {/* CPVDD: 0.1uF + 10uF。0.1uF (C6) は CPVDD ピン (-4.07,-6.38) 直近の右上空きへ配置し、
+        autorouter が短いトレースでピンに届くようにする (旧位置 -25.5,-26 では届かず未配線になった) */}
     <capacitor
       name="C6"
       capacitance="100nF"
-      footprint="radial_d5mm_p2.54mm"
+      footprint="radial_d4mm_p2.54mm"
       schX={4}
       schY={3}
-      pcbX={-25.5}
-      pcbY={-26}
-      pcbRotation={90}
+      pcbX={-0.4}
+      pcbY={-4}
+      pcbRotation={0}
     />
     <capacitor
       name="C7"
@@ -704,16 +706,17 @@ export default () => (
       pcbY={-32}
       pcbRotation={90}
     />
-    {/* AVDD: 0.1uF + 10uF */}
+    {/* AVDD: 0.1uF + 10uF。0.1uF (C8) は AVDD ピン (-21.85,-6.38) 直上の空きへ配置し、
+        autorouter が短いトレースでピンに届くようにする (旧位置 -19.5,-26 では届かず未配線になった) */}
     <capacitor
       name="C8"
       capacitance="100nF"
       footprint="radial_d5mm_p2.54mm"
       schX={10}
       schY={3}
-      pcbX={-19.5}
-      pcbY={-26}
-      pcbRotation={90}
+      pcbX={-21.85}
+      pcbY={-4}
+      pcbRotation={0}
     />
     <capacitor
       name="C9"
