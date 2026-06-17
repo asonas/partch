@@ -42,3 +42,21 @@
 - `pinAttributes` で電源・GND ピンを明示する
 - フットプリントは必ず指定する
 - `tsci build` でエラーが出ないことを確認してからコミットする
+
+## ガーバー生成（JLCPCB 発注用）★重要
+
+**`tsci export -f gerbers` を JLCPCB 発注に使ってはいけない。** tscircuit の
+ガーバー出力ライブラリ（`circuit-json-to-gerber 0.0.50`）は非標準な構造を出力し、
+JLCPCB の CAM が取り込めず監査に失敗する（2026-06 に v1 基板で3回連続失敗）。
+
+必ず **KiCad 経由**で生成する:
+
+```bash
+cd schematic
+bash scripts/gerbers_via_kicad.sh <module>.circuit.tsx fab/<...>/<module>-gerbers.zip
+```
+
+このスクリプトは `tsci export -f kicad_pcb` → `kicad-cli pcb export gerbers --no-x2`
+（素の RS-274X）+ drill で、JLCPCB が確実に受け付ける標準ガーバーを出す。要 KiCad 9。
+
+詳細な原因分析と検証結果は `docs/jlcpcb-gerber-notes.md` を参照。
