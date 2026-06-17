@@ -22,7 +22,7 @@
 //       9V = CFG1 に 6.8kΩ を GND へ (R_CFG)。CFG2/CFG3 は NC。
 //       VDD: VBUS--1k(R1)-->VDD--1uF(C1)-->GND。VBUS 検出: VBUS--10k(R2)-->pin8。PG=active-low
 //   - TPS5430 (SLVS632): Vref=1.221V, 500kHz, 5.5-36V in, 3A。Vout=1.221*(1+Rtop/Rbot)
-//       5V: 30.9k/10k = 4.99V。Cff(100pF) で位相余裕確保 (オールセラミック対応)。
+//       5V: Rt/Rb=30k/10k → 4.88V (5V±5%内、Basic抵抗化)。Cff(100pF) で位相余裕確保。
 //   - インダクタ: SWPA8040S330MT (33uH, 8x8mm, 高 Isat)。3A 級レール用 (PowerBase の
 //       22uH/Isat~2.3A では 3A に不足のため 33uH に変更)。
 //   - キャッチダイオード: SS34 (3A 40V ショットキー)。
@@ -41,7 +41,6 @@ import { TYPE_C_31_M_12 } from "./imports/TYPE_C_31_M_12"
 import { CH224K } from "./imports/CH224K"
 import { TPS5430DDAR } from "./imports/TPS5430DDAR"
 import { SWPA8040S330MT } from "./imports/SWPA8040S330MT"
-import { XL_1606SYGC } from "./imports/XL_1606SYGC"
 import { AF_90__WJDG } from "./imports/AF_90__WJDG"
 import { USBLC6_2SC6 } from "./imports/USBLC6_2SC6"
 
@@ -115,7 +114,7 @@ export default () => (
     <capacitor name="C2" capacitance="10uF" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C15850"] }} pcbX={-25.4} pcbY={1} schX={-42} schY={-6} />
     <trace from=".C2 > .pin1" to="net.VBUS" />
     <trace from=".C2 > .pin2" to="net.GND" />
-    <capacitor name="C3" capacitance="22uF" footprint="1210" supplierPartNumbers={{ jlcpcb: ["C52306"] }} pcbX={-26} pcbY={-4} schX={-42} schY={-10} />
+    <capacitor name="C3" capacitance="22uF" footprint="1206" supplierPartNumbers={{ jlcpcb: ["C12891"] }} pcbX={-26} pcbY={-4} schX={-42} schY={-10} />
     <trace from=".C3 > .pin1" to="net.VBUS" />
     <trace from=".C3 > .pin2" to="net.GND" />
     {/* 任意 THT 入力電解ランド (DNP)。pin1=+→VBUS */}
@@ -147,20 +146,20 @@ export default () => (
     <trace from=".R_CFG > .pin2" to="net.GND" />
 
     {/* PD 成立インジケータ LED: VBUS--4.7k(R3)-->D1.anode、D1.cathode-->U1.PG */}
-    <XL_1606SYGC name="D1" pcbX={-31} pcbY={-8} pcbRotation={-90} schX={-46} schY={12} />
+    <led name="D1" footprint="0805" color="green" supplierPartNumbers={{ jlcpcb: ["C2297"] }} pcbX={-31} pcbY={-8} pcbRotation={-90} schX={-46} schY={12} />
     <resistor name="R3" resistance="4.7k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C23162"] }} pcbX={-26} pcbY={-8} schX={-42} schY={12} />
     <trace from=".R3 > .pin1" to="net.VBUS" />
     <trace from=".R3 > .pin2" to=".D1 > .anode" />
     {/* 5V レール OK インジケータ: V5--4.7k(R4)-->D4.anode、D4.cathode-->GND。
         バックが 5V を出力していれば点灯 (レギュレータ動作確認)。 */}
-    <XL_1606SYGC name="D4" pcbX={28} pcbY={-15} pcbRotation={-90} schX={28} schY={12} />
+    <led name="D4" footprint="0805" color="green" supplierPartNumbers={{ jlcpcb: ["C2297"] }} pcbX={28} pcbY={-15} pcbRotation={-90} schX={28} schY={12} />
     <resistor name="R4" resistance="4.7k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C23162"] }} pcbX={24} pcbY={-15} schX={24} schY={12} />
     <trace from=".R4 > .pin1" to="net.V5" />
     <trace from=".R4 > .pin2" to=".D4 > .anode" />
     <trace from=".D4 > .cathode" to="net.GND" />
     {/* ドライブ給電 OK インジケータ: V5_DRV--4.7k(R5)-->D5.anode、D5.cathode-->GND。
         F2 通過後の給電が生きていれば点灯 (F2 トリップで消灯 = ヒューズ状態が見える)。 */}
-    <XL_1606SYGC name="D5" pcbX={21} pcbY={-9} pcbRotation={-90} schX={32} schY={12} />
+    <led name="D5" footprint="0805" color="green" supplierPartNumbers={{ jlcpcb: ["C2297"] }} pcbX={21} pcbY={-9} pcbRotation={-90} schX={32} schY={12} />
     <resistor name="R5" resistance="4.7k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C23162"] }} pcbX={21} pcbY={-6} schX={28} schY={8} />
     <trace from=".R5 > .pin1" to="net.V5_DRV" />
     <trace from=".R5 > .pin2" to=".D5 > .anode" />
@@ -188,7 +187,9 @@ export default () => (
     <diode name="D3" footprint="sma" supplierPartNumbers={{ jlcpcb: ["C8678"] }} pcbX={7} pcbY={1} schX={0} schY={-7} />
     <trace from=".D3 > .cathode" to=".U2 > .PH" thickness="1.2mm" />
     <trace from=".D3 > .anode" to="net.GND" />
-    <resistor name="Rt" resistance="30.9k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C2930090"] }} pcbX={16} pcbY={9} schX={11} schY={2} />
+    {/* Rt=30k(Basic) / Rb=10k → Vout=1.221*(1+30/10)=4.88V。30.9k(Extended)を Basic 化して
+        ローディング手数料を削減。4.88V は 5V±5% 内で Pi/ドライブ/DAC すべて許容。 */}
+    <resistor name="Rt" resistance="30k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C22984"] }} pcbX={16} pcbY={9} schX={11} schY={2} />
     <trace from=".Rt > .pin1" to="net.V5_RAW" />
     <trace from=".Rt > .pin2" to=".U2 > .VSENSE" />
     <resistor name="Rb" resistance="10k" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C17414"] }} pcbX={16} pcbY={4} schX={11} schY={-3} />
@@ -197,10 +198,10 @@ export default () => (
     <capacitor name="Cff" capacitance="100pF" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C14858"] }} pcbX={20} pcbY={11} schX={11} schY={6} />
     <trace from=".Cff > .pin1" to="net.V5_RAW" />
     <trace from=".Cff > .pin2" to=".U2 > .VSENSE" />
-    <capacitor name="Co1" capacitance="22uF" footprint="1210" supplierPartNumbers={{ jlcpcb: ["C52306"] }} pcbX={18} pcbY={21} schX={15} schY={2} />
+    <capacitor name="Co1" capacitance="22uF" footprint="1206" supplierPartNumbers={{ jlcpcb: ["C12891"] }} pcbX={18} pcbY={21} schX={15} schY={2} />
     <trace from=".Co1 > .pin1" to="net.V5_RAW" thickness="0.8mm" />
     <trace from=".Co1 > .pin2" to="net.GND" />
-    <capacitor name="Co2" capacitance="22uF" footprint="1210" supplierPartNumbers={{ jlcpcb: ["C52306"] }} pcbX={23} pcbY={21} schX={15} schY={-3} />
+    <capacitor name="Co2" capacitance="22uF" footprint="1206" supplierPartNumbers={{ jlcpcb: ["C12891"] }} pcbX={23} pcbY={21} schX={15} schY={-3} />
     <trace from=".Co2 > .pin1" to="net.V5_RAW" thickness="0.8mm" />
     <trace from=".Co2 > .pin2" to="net.GND" />
     {/* フェライトビーズ: V5_RAW → V5 (ポストフィルタ) */}
@@ -210,7 +211,7 @@ export default () => (
     <capacitor name="Cf" capacitance="10uF" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C15850"] }} pcbX={30} pcbY={12} schX={23} schY={0} />
     <trace from=".Cf > .pin1" to="net.V5" />
     <trace from=".Cf > .pin2" to="net.GND" />
-    <capacitor name="Cbk" capacitance="22uF" footprint="1210" supplierPartNumbers={{ jlcpcb: ["C52306"] }} pcbX={30} pcbY={5} schX={23} schY={-4} />
+    <capacitor name="Cbk" capacitance="22uF" footprint="1206" supplierPartNumbers={{ jlcpcb: ["C12891"] }} pcbX={30} pcbY={5} schX={23} schY={-4} />
     <trace from=".Cbk > .pin1" to="net.V5" />
     <trace from=".Cbk > .pin2" to="net.GND" />
     {/* 任意 THT 出力電解ランド (DNP)。pin1=+→V5 */}
