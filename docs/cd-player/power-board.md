@@ -1,0 +1,131 @@
+# CD プレーヤー 電源基板 仕様
+
+ファイル: `schematic/cd-player-power-pcb.circuit.tsx`
+
+ラックマウント自作 CD プレーヤー用の電源基板。USB-PD から 9V を取り出し 5V/3A を生成、
+さらに光学ドライブ用の「電源注入 + データ中継」USB-A ハブを統合する。partch PowerBase PD
+の +5V 系を単レール化して流用した。
+
+## 1. 動作原理
+
+```
+USB-C(PD) ── F1(PTC) ── CH224K (PD sink, 9V 要求) ── 9V バス(VBUS)
+     VBUS ── TPS5430 buck ── 5V / 3A (V5)
+     V5  ──┬─→ J4 (Pi Zero 2 W へ GPIO 5V 給電)
+           └─→ J3(USB-A).VCC (光学ドライブへ 5V 給電)
+光学ドライブ ──USB-Aオス──→ J3(USB-A) ── D+/D- は基板上を通って J5 ──→ Pi の USB データ(ホスト)
+```
+
+- **9V を選ぶ理由**: PD モバイルバッテリはほぼ全機種が 9V PDO に対応する一方、12V は非対応機が
+  多い。据置（PD 充電器）とポータブル（PD バッテリ）の両対応のため 9V 固定とした。
+- **USB-A ハブの肝**: ドライブの USB アダプタは USB-A 1 本にデータと電源が同居する。これを電源専用
+  ポートに挿すと給電できてもデータが Pi に届かない。そこで J3 は **VBUS=自前 5V レール、
+  D+/D-/GND は基板を通して J5 経由で Pi へ中継**する「電源注入＋データスルー」ポートにする。
+  ドライブは Pi を経由せず自前レールから給電され、スピンアップ電流と Pi の給電力不足を回避できる。
+
+## 2. 電源バジェット（5V レール）
+
+| 負荷 | ピーク |
+|---|---|
+| Pi Zero 2 W | ~0.6A |
+| 光学ドライブ スピンアップ | ~1.5A |
+| PCM5102A DAC / OLED | ~0.05A |
+| 合計 | ~2.2A < 3A (TPS5430 定格) |
+
+入力 9V@~1.4A。9V/2A 対応の PD バッテリで余裕。
+
+## 3. 主要部品（型番・値）
+
+| 部品 | 値/型番 | LCSC | フットプリント | 備考 |
+|---|---|---|---|---|
+| J1 | USB-C TYPE-C-31-M-12 | C165948 | (import) | PD 入力。拡張 |
+| F1 | PTC 2A/30V | C960026 | 1812 | 入力過電流保護。拡張 |
+| D2 | TVS SMAJ12A | C19077531 | sma | 入力サージ保護。9V 向け(クランプ~19.9V<36V)。preferred(手数料免除) |
+| U1 | CH224K | C970725 | (import) | PD シンク。9V=CFG1→6.8k→GND。拡張 |
+| R_CFG | 6.8kΩ | C23212 | 0603 | 9V 選択抵抗。Basic |
+| R1 | 1kΩ | C21190 | 0603 | VDD 直列。Basic |
+| C1 | 1µF | C15849 | 0603 | VDD デカップリング。Basic |
+| R2 | 10kΩ | C17414 | 0805 | VBUS 検出。Basic(0603 版は在庫不安定のため 0805 化) |
+| U2 | TPS5430DDAR | C9864 | (import) | 降圧 5V/3A。Basic |
+| L1 | 33µH SWPA8040S330MT | C83467 | 8x8mm | 高 Isat。3A 級用。拡張 |
+| D3 | SS34 | C8678 | sma | キャッチダイオード 3A。Basic |
+| Rt | 30.9kΩ | C2930090 | 0603 | FB 上側。5V 精度確保のため値固定(拡張) |
+| Rb | 10kΩ | C17414 | 0805 | FB 下側。Basic |
+| Cff | 100pF | C14858 | 0603 | フィードフォワード補償。Basic |
+| Cin/Cf/C2 | 10µF/25V | C15850 | 0805 | 入出力セラミック。Basic |
+| C3/Co1/Co2/Cbk | 22µF/25V | C52306 | 1210 | 入出力バルク。DC バイアス/電圧定格のため 1210 25V 維持(拡張) |
+| FB1 | フェライトビーズ | C1015 | 0805 | 出力ポストフィルタ。Basic |
+| D1/D4/D5 | LED 緑 XL-1606SYGC | C965864 | side-view | ステータス LED ×3(同型流用)。D1=PD成立 D4=5V出力OK D5=ドライブ給電OK。拡張1種 |
+| R3/R4/R5 | 4.7kΩ | C23162 | 0603 | LED 電流制限 ×3(各~0.6mA, 省電力)。Basic |
+| **F2** | PTC 2A/30V | C960026 | 1812 | **ドライブ給電ポリヒューズ(F1 と同型)。ドライブ短絡を Pi から隔離** |
+| **U3** | USBLC6-2SC6 | C2687116 | SOT-23-6 | **ドライブ USB データ ESD 保護。拡張** |
+| J3 | USB-A メス AF 90° | C456018 | (import) | ドライブハブ。右アングル THT(手付け) |
+| J4 | 2P ヘッダ 2.54mm | - | pinrow2 | Pi 5V 給電。THT(手付け) |
+| J5 | 3P ヘッダ 2.54mm | - | pinrow3 | Pi USB データ。THT(手付け) |
+| CE0H/CEHV | 100µF 任意 THT 電解 | (なし/DNP) | φ0.9 2.5mm | 秋月リード電解を手付け増設用 |
+
+### 保護機能まとめ
+
+- **入力**: F1(PTC 2A) + D2(TVS SMAJ12A, 9V 向けでクランプ < TPS5430 の VIN 絶対最大 36V) + 入力バルク。
+- **レギュレータ**: TPS5430 内蔵の過電流リミット・熱シャットダウン・ソフトスタート。
+- **ドライブ給電**: F2(ポリヒューズ)で V5 → V5_DRV → J3.VCC。ドライブ短絡時に F2 がトリップし Pi(J4) を巻き込まない。
+- **ドライブ USB データ**: U3(USBLC6-2SC6)で D+/D- を ESD から保護(外部ケーブル経由の ESD で Pi の USB を壊さない)。
+- **PD 入力極性**: USB-C 規格で保証(逆接続保護不要)。
+- **ステータス LED ×3**: D1=PD成立(CH224K PG) / D4=5V出力OK(V5) / D5=ドライブ給電OK(V5_DRV, F2 トリップで消灯)。
+  3 個とも同型 LED 流用で部品種を増やさず、各 ~0.6mA で省電力。J4 ピン配列もシルク表記(1=5V 2=GND)。
+
+### Basic / Extended（コスト最適化）
+
+受動部品は可能な限り JLCPCB Basic 部品を採用（1µF/10µF/10k/SS34/フェライト/小抵抗・容量）。回避不能な Extended（Basic/preferred 無し）は USB-C・インダクタ・CH224K・F1/F2・LED・U3・22µF・30.9k。D2 は preferred(手数料免除)。22µF と 30.9k は性能（DC バイアス・電圧精度）のため意図的に Extended のまま。
+
+## 4. プロトタイプ（ブレッドボード相当）
+
+製造版の前に、既製モジュールで動作確認できる:
+
+1. **CH224K PD トリガ基板**（9V 設定 / 既製品）で USB-C から 9V を取り出す
+2. **5V/5A 同期整流バックモジュール**（既製品）で 9V→5V
+3. ブレッドボードで Pi・ドライブ・DAC へ給電し、USB-A ハブ部はジャンパで再現
+
+製造版との差異: 製造版は CH224K + TPS5430 + 保護 + USB-A ハブを 1 枚に統合し、JLCPCB Economic
+PCBA（オールセラミック）で発注可能にしている。
+
+## 5. 製造（JLCPCB）
+
+- 2 層基板（70×50mm）。裏面 GND ベタ。
+- **ガーバーは KiCad 経由で生成**（`tsci export -f gerbers` は JLCPCB CAM が弾くため使わない。
+  `.claude/rules/schematic.md` / `docs/jlcpcb-gerber-notes.md` 参照）:
+  ```bash
+  cd schematic
+  bash scripts/gerbers_via_kicad.sh cd-player-power-pcb.circuit.tsx fab/cd-player-power/cd-player-power-pcb-gerbers.zip
+  python3 scripts/gen_bom_cpl.py dist/cd-player-power-pcb/circuit.json fab/cd-player-power
+  ```
+- fab 一式: `schematic/fab/cd-player-power/`
+  - `cd-player-power-pcb-gerbers.zip`（KiCad 製、標準 RS-274X + Excellon、12 ファイル）
+  - `cd-player-power-pcb-BOM.csv`（SMT 20 種）
+  - `cd-player-power-pcb-CPL.csv`（実装 31 点）
+- **オールセラミック構成なので Economic PCBA（Top 面のみ SMT）で発注可**。
+- **手付けする THT 部品（PCBA BOM/CPL から自動除外済み）**: 各自 LCSC 等で購入し、基板受領後に手付け。
+  - J3 USB-A メス `AF 90° WJDG`（C456018）
+  - J4 2P ヘッダ / J5 3P ヘッダ（2.54mm）
+  - CE0H / CEHV 任意 100µF リード電解（DNP、秋月等。不要なら未実装）
+  - USB-C J1 は SMT+取付穴ハイブリッドなので PCBA 実装対象（手付け不要）
+
+## 6. 検証状況
+
+- ネットリスト: 検証済み（USB-A ハブの給電・データ中継含む）
+- 配置 DRC: 0 エラー
+- `tsci build`（2 層・配線完了）: 成功
+- 電源スパイン（VBUS→レギュレータ→PH→L→V5→ドライブ/Pi）を 0.8mm 太線化（~2.5A 対応、
+  スピンアップ peak 2.2A をカバー）
+- ガーバー: KiCad 9.0.5 で生成・zip 化済み
+- 基板外形 70×50mm。四隅 M3 穴は縁から約4mm内側（穴縁〜板縁 ~2.4mm の余白）
+- シルクは部品の上を避けて配置（USB-A の下に文字が回らないよう「DRIVE」は J3 右脇、
+  タイトル/注記は上部空きバンド、Pi ラベルは J4/J5 上）。PCB PNG で目視確認済み
+
+## 7. 未確定・TODO
+
+- **基板外形（70×50mm）は仮**。光学ドライブ HLDS GUD1N の実寸計測後、筐体に合わせて改訂する場合がある
+  （電気的には独立基板なので、bring-up 用にはこのまま発注可）。
+- J4/J5（Pi 接続ヘッダ）の実装方法（直角ヘッダ / ケーブル / Pi の micro-USB or テストパッド PP22/PP23）。
+- Pi のデータ用 USB はホストモード。基板から Pi への接続経路を実機で確定する。
+- LED D1（side-view）の発光方向。基板内部配置なので任意。
