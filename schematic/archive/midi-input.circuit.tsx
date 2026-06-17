@@ -3,9 +3,9 @@
 //
 // All components are JLCPCB-sourced with verified footprints.
 
-import { H11L1S_TA_ } from "./imports/H11L1S_TA_"
-import { A_1N4148WS } from "./imports/A_1N4148WS"
-import { PJ_327C_4A } from "./imports/PJ_327C_4A"
+import { H11L1S_TA_ } from "../imports/H11L1S_TA_"
+import { A_1N4148WS } from "../imports/A_1N4148WS"
+import { PJ_327C_4A } from "../imports/PJ_327C_4A"
 
 export default () => (
   <board width="40mm" height="30mm">

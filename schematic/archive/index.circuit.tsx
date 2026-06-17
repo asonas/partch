@@ -4,7 +4,7 @@
 // they are modules connected via pin headers, not soldered onto the PCB).
 // The headphone jack (PJ-327C-4A) is a JLCPCB part with verified footprint.
 
-import { PJ_327C_4A } from "./imports/PJ_327C_4A"
+import { PJ_327C_4A } from "../imports/PJ_327C_4A"
 
 export default () => (
   <board width="60mm" height="40mm">
