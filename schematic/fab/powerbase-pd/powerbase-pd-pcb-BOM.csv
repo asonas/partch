@@ -1,0 +1,21 @@
+Comment,Designator,Footprint,LCSC Part #
+simple_chip,"A_FB,B_FB,C_FB",,C1015
+simple_diode,D2,,C113962
+100pF,"A_Cff,B_Cff,C_Cff",,C14858
+TYPE_C_31_M_12,J1,,C165948
+1k,R1,,C21190
+4.7k,R3,,C23162
+88.7k,"A_Rt,C_Rt",,C23258
+10k,"A_Rb,B_Rb,C_Rb,R2",,C25804
+30.9k,B_Rt,,C2930090
+1uF,C1,,C29936
+BH254V_16P,J2,,C492443
+22uF,"A_Cbk,A_Co1,A_Co2,B_Cbk,B_Co1,B_Co2,C_Cbk,C_Co1,C_Co2",,C52306
+10nF,"A_Cb,B_Cb,C_Cb",,C57112
+10uF,"A_Cf,A_Cin,B_Cf,B_Cin,C2,C3,C_Cf,C_Cin",,C77102
+SWPA6045S220MT,"A_L,B_L,C_L",,C83454
+simple_diode,"A_D,B_D,C_D",,C8678
+simple_fuse,F1,,C960026
+XL_1606SYGC,D1,,C965864
+CH224K,U1,,C970725
+TPS5430DDAR,"A_U,B_U,C_U",,C9864
