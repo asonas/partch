@@ -8,3 +8,9 @@ firmware/build/
 .DS_Store
 schematic/node_modules/
 schematic/.tscircuit/
+
+# Superpowers brainstorm visual companion
+.superpowers/
+
+# git worktree の作業コピー（git wt が作成）
+.claude/worktrees/
