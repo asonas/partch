@@ -8,7 +8,7 @@
 //   - PCM5102A DIP化キット 秋月 AE-PCM5102A (2x10、列間 15.24mm) + 周辺回路
 //   - MIDI IN (H11L1M DIP-6 + 1N4148 + 220Ω + 470Ω)
 //   - MIDI THRU (TC74HC04AP DIP-14 の 2 ゲートでバッファ + 220Ω x2)
-//   - 3.5mm ジャック DIP化キット 秋月 AE-PHONE-JACK-DIP x3 (垂直立て実装)
+//   - 3.5mm ステレオ TRS ジャック Thonkiconn PJ366ST x3 (縦型・パネルネジ付き)
 //   - RK09D117000B ポテンショメータ x4 (ADC0-3)
 //   - MIDI インジケータ LED (3mm + 330Ω)
 //   - I2C 拡張ヘッダ (D4/D5 は PCM5102A では未使用のため)
@@ -18,7 +18,7 @@
 // ピン配置の根拠:
 //   - Xiao: 2.54mm ピッチ、列間 15.24mm (Seeed フォーラム確認済み)
 //   - AE-PCM5102A: docs/datasheets/AE-HSOP-HTSSOP20-dimensions.pdf (1:1 結線)
-//   - ジャックキット: docs/datasheets/AE-PHONE-JACK-DIP-dimensions.pdf (R/G/G/L)
+//   - ジャック: docs/datasheets/Jack_3.5mm_QingPu_WQP-PJ366ST_Vertical.kicad_mod (T/R/S)
 //   - RK09D: docs/datasheets/RK09K-RK09D-ALPS-datasheet.pdf (端子 2.5mm ピッチ)
 //   - H11L1M: docs/datasheets/H11L1-datasheet.pdf (1=AN, 2=CAT, 3=NC, 4=VO, 5=GND, 6=VCC)
 //   - PCM5102A 周辺回路: docs/datasheets/PCM5102A-datasheet.pdf Figure 33
@@ -169,48 +169,43 @@ const Pcm5102aKit = (props: ChipProps<typeof pcm5102aPinLabels>) => (
   />
 )
 
-// === 秋月 3.5mm ステレオミニジャック DIP化キット (1x4、垂直立て実装) ===
-// キットのシルク順: R(Ring) / G(GND) / G(GND) / L(Tip)
-// 1x4 ピンヘッダで本基板に垂直に立てると、ジャック開口部が基板面の真上を向く
-const jackKitPinLabels = {
-  pin1: "R",
-  pin2: "G1",
-  pin3: "G2",
-  pin4: "L",
+// === Thonkiconn PJ366ST (3.5mm ステレオ TRS、縦型・パネルネジ付き) ===
+// Eurorack 標準ジャック。本体が基板に寝て載り、ネジ付きブッシングがパネルを貫通
+// してナットで固定する（横方向の抜き挿し力をパネルが受ける）。
+// フットプリントは clacktronics AudioJacks (KiCad) の WQP-PJ366ST_Vertical より。
+//   パッドは全て中心線 x=0 上: T(Tip) y=-4.92 / R(Ring) y=+3.38 / S(Sleeve) y=+6.48
+//   原点(0,0) = プラグ挿入軸 = パネル穴位置 (φ6)。スロット穴 1.6x0.6。
+//   参照: docs/datasheets/Jack_3.5mm_QingPu_WQP-PJ366ST_Vertical.kicad_mod
+const jackPinLabels = {
+  pin1: "T",
+  pin2: "R",
+  pin3: "S",
 } as const
 
-const JackKit35 = ({
+const Thonkiconn = ({
   label,
   ...props
-}: ChipProps<typeof jackKitPinLabels> & { label?: string }) => (
+}: ChipProps<typeof jackPinLabels> & { label?: string }) => (
   <chip
     {...props}
-    pinLabels={jackKitPinLabels}
+    pinLabels={jackPinLabels}
     footprint={
       <footprint>
-        {Array.from({ length: 4 }, (_, i) => (
-          <platedhole
-            shape="circle"
-            holeDiameter="1mm"
-            outerDiameter="1.8mm"
-            pcbX={-3.81 + i * 2.54}
-            pcbY={0}
-            portHints={[`pin${i + 1}`]}
-          />
-        ))}
-        {/* 垂直に立てたキット基板 (18mm 幅) の占有ライン */}
-        <silkscreenrect pcbX={0} pcbY={0} width="18mm" height="2.5mm" />
-        <silkscreentext text="R G G L" pcbX={0} pcbY={2.2} fontSize={1} />
-        {/* ジャックの用途ラベル */}
+        <platedhole shape="pill" holeWidth="1.6mm" holeHeight="0.7mm" outerWidth="2.6mm" outerHeight="2.6mm" pcbX={0} pcbY={-4.92} portHints={["pin1"]} />
+        <platedhole shape="pill" holeWidth="1.6mm" holeHeight="0.7mm" outerWidth="2.6mm" outerHeight="2.6mm" pcbX={0} pcbY={3.38} portHints={["pin2"]} />
+        <platedhole shape="pill" holeWidth="1.6mm" holeHeight="0.7mm" outerWidth="3.1mm" outerHeight="2.1mm" pcbX={0} pcbY={6.48} portHints={["pin3"]} />
+        {/* 本体外形 9 x 10.5mm (body y -6..4.5) とプラグ径マーカー */}
+        <silkscreenrect pcbX={0} pcbY={-0.75} width="9mm" height="10.5mm" />
+        <silkscreencircle pcbX={0} pcbY={0} radius="1.8mm" />
         {label ? (
-          <silkscreentext text={label} pcbX={0} pcbY={-2.4} fontSize={1.4} />
+          <silkscreentext text={label} pcbX={0} pcbY={-7.6} fontSize={1.2} />
         ) : null}
       </footprint>
     }
     schPinArrangement={{
       leftSide: {
         direction: "top-to-bottom",
-        pins: ["pin1", "pin2", "pin3", "pin4"],
+        pins: ["pin1", "pin2", "pin3"],
       },
     }}
   />
@@ -388,7 +383,7 @@ const EurorackPowerHeader = (props: ChipProps<typeof idcPinLabels>) => (
 )
 
 export default () => (
-  <board width="59.5mm" height="95mm" autorouterEffortLevel="5x">
+  <board width="59.5mm" height="95mm" autorouterEffortLevel="5x" minViaHoleDiameter="0.2mm" minViaPadDiameter="0.45mm">
     <net name="VCC_3V3" />
     <net name="GND" />
     <net name="MIDI_RX" />
@@ -425,13 +420,13 @@ export default () => (
     <XiaoRP2040 name="U1" schX={0} schY={0} pcbX={16} pcbY={-30} pcbRotation={180} />
 
     {/* ===== MIDI IN ジャック (Type A: Tip=sink, Ring=source) ===== */}
-    <JackKit35 name="J1" label="MIDI IN" schX={-22} schY={7} pcbX={-14} pcbY={41} />
+    <Thonkiconn name="J1" label="MIDI IN" schX={-22} schY={7} pcbX={-14} pcbY={42} pcbRotation={90} />
 
     {/* ===== MIDI THRU ジャック ===== */}
-    <JackKit35 name="J2" label="MIDI THRU" schX={-22} schY={15} pcbX={14} pcbY={41} />
+    <Thonkiconn name="J2" label="MIDI THRU" schX={-22} schY={15} pcbX={14} pcbY={42} pcbRotation={90} />
 
     {/* ===== AUDIO OUT ジャック ===== */}
-    <JackKit35 name="J3" label="AUDIO OUT" schX={26} schY={-4} pcbX={-14} pcbY={-42} />
+    <Thonkiconn name="J3" label="AUDIO OUT" schX={26} schY={-4} pcbX={-14} pcbY={-41} pcbRotation={90} />
 
     {/* ===== MIDI 入力回路 ===== */}
     {/* R1: MIDI 電流制限 220Ω */}
@@ -835,7 +830,7 @@ export default () => (
     <trace from=".J1 > .R" to=".R1 > .pin1" />
     <trace from=".R1 > .pin2" to=".U2 > .AN" />
     {/* H11L1 カソード -> Tip(sink) */}
-    <trace from=".U2 > .CAT" to=".J1 > .L" />
+    <trace from=".U2 > .CAT" to=".J1 > .T" />
     {/* D1 は LED と逆並列: カソードをアノード側ノードへ */}
     <trace from=".D1 > .cathode" to=".R1 > .pin2" />
     <trace from=".D1 > .anode" to=".U2 > .CAT" />
@@ -855,13 +850,12 @@ export default () => (
     <trace from=".U2 > .VO" to=".U3 > .A1" />
     <trace from=".U3 > .Y1" to=".U3 > .A2" />
     <trace from=".U3 > .Y2" to=".R4 > .pin1" />
-    <trace from=".R4 > .pin2" to=".J2 > .L" />
+    <trace from=".R4 > .pin2" to=".J2 > .T" />
     {/* 電流源: 3.3V -> 220Ω -> Ring */}
     <trace from="net.VCC_3V3" to=".R3 > .pin1" />
     <trace from=".R3 > .pin2" to=".J2 > .R" />
     {/* THRU の Sleeve は送信側なので GND に接続 (MIDI 規格) */}
-    <trace from=".J2 > .G1" to="net.GND" />
-    <trace from=".J2 > .G2" to="net.GND" />
+    <trace from=".J2 > .S" to="net.GND" />
     {/* 74HC04 電源と未使用入力の処理 */}
     <trace from=".U3 > .VCC" to="net.VCC_3V3" />
     <trace from=".U3 > .GND" to="net.GND" />
@@ -945,15 +939,14 @@ export default () => (
 
     {/* --- ライン出力 -> AUDIO OUT ジャック --- */}
     <trace from=".U4 > .OUTL" to=".R7 > .pin1" />
-    <trace from=".R7 > .pin2" to=".J3 > .L" />
+    <trace from=".R7 > .pin2" to=".J3 > .T" />
     <trace from=".R7 > .pin2" to=".C12 > .pin1" />
     <trace from=".C12 > .pin2" to="net.GND" />
     <trace from=".U4 > .OUTR" to=".R8 > .pin1" />
     <trace from=".R8 > .pin2" to=".J3 > .R" />
     <trace from=".R8 > .pin2" to=".C13 > .pin1" />
     <trace from=".C13 > .pin2" to="net.GND" />
-    <trace from=".J3 > .G1" to="net.GND" />
-    <trace from=".J3 > .G2" to="net.GND" />
+    <trace from=".J3 > .S" to="net.GND" />
 
     {/* --- I2C 拡張ヘッダ --- */}
     <trace from=".J4 > .V3_3" to="net.VCC_3V3" />
