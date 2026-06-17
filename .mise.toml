@@ -21,3 +21,7 @@ run = "cd schematic && npm install"
 [tasks."schematic:dev"]
 description = "Start tscircuit dev server"
 run = "cd schematic && npx --yes tsci dev"
+
+[tasks."schematic:build-kamon"]
+description = "Build kamon (Maru ni Sagari Fuji) panel gerbers for JLCPCB"
+run = "schematic/scripts/build-kamon-panel.sh"

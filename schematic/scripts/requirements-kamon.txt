@@ -1,0 +1,4 @@
+# 家紋焼き込みパイプライン (kamon_to_silk.py) の Python 依存
+# 外部バイナリ (resvg / imagemagick / potrace) は別途 brew で導入する
+gerbonara
+shapely

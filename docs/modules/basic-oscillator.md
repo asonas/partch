@@ -292,6 +292,41 @@ PCM5102A キットは周辺部品なしでは動かないため、ブレッド�
 
 実機合わせでジャック / USB の正しい座標が判明したら、`basic-oscillator-panel.circuit.tsx`（と必要なら `.scad`）の該当座標を更新し、FR4 確定版として本体基板と同時発注する。
 
+#### 家紋版パネル (丸に下がり藤)
+
+パネル下部中央に家紋「丸に下がり藤 (Maru ni Sagari Fuji)」を白シルクで入れた意匠違いのバリエーション。
+
+- 回路図 (穴・文字): `schematic/basic-oscillator-panel-kamon.circuit.tsx`（素のパネルから暫定ノートを除いただけ。家紋は含まない）
+- 家紋素材: `schematic/assets/maru-ni-sagari-fuji.svg`
+  - 出典: Wikimedia Commons "Maru ni Sagari Fuji (No background and black color drawing).svg"
+  - ライセンス: **CC BY-SA 4.0**（再配布・改変時は表示と継承が必要）
+- 配置: パネル下部中央 (0, -53mm)、外径 14mm、top シルク
+- 入稿用 Gerber: `schematic/fab/kamon/panel-kamon-gerbers.zip`
+
+**なぜ後段処理が必要か**: tscircuit のシルクは任意形状の塗りつぶしを表現できない（塗れるのは円/矩形のみ、`<silkscreenpath>` は輪郭線だけ）。家紋は黒の塗りシルエットなので、tscircuit が出力した Gerber に対し後段で焼き込む。
+
+**ビルド手順**:
+
+```bash
+mise run schematic:build-kamon
+# = schematic/scripts/build-kamon-panel.sh
+```
+
+パイプライン:
+
+1. `tsci export -f gerbers` で `basic-oscillator-panel-kamon.circuit.tsx` の Gerber を出力
+2. `schematic/scripts/kamon_to_silk.py` が家紋を top silk に塗りで合成
+   - resvg で SVG を nonzero 塗りのまま高解像度ラスタライズ（密に重なる花房を正しく塗るため。even-odd では相殺して消える）
+   - ImageMagick で 1bit 化 → potrace で穴付きポリゴンにベクタ化
+   - gerbonara で Gerber スタックに読み込み、塗り領域を面積降順に「外周(dark)→穴(clear)」の順でシルクへ追加（大きいリングを先に穴あけし、内側の花房を後から上描きして消さない）
+
+**依存**:
+
+- 外部 (brew): `resvg`, `imagemagick`, `potrace`
+- Python (`.venv-kamon` に自動導入): `gerbonara`, `shapely`（`schematic/scripts/requirements-kamon.txt`）
+
+**検証**: 生成した Gerber の top silk を画像化して目視確認する（手順はビルドスクリプト末尾が表示する）。基板のみの素パネルと同様、本体基板と同じ JLCPCB 注文に相乗りできる。
+
 ### 製造版 (Eurorack 最終形) との差異
 
 | 項目 | v1 (今回) | 最終形 |

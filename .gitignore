@@ -14,3 +14,9 @@ schematic/.tscircuit/
 
 # git worktree の作業コピー（git wt が作成）
 .claude/worktrees/
+
+# 家紋焼き込みパイプライン用の Python venv / 中間生成物
+.venv-kamon/
+schematic/fab/kamon/_render_*
+schematic/fab/kamon/_preview_*
+schematic/fab/kamon/panel-base-gerbers.zip
