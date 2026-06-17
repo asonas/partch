@@ -85,8 +85,8 @@ export default () => (
 
     {/* ===== 入力: USB-C (PD ソース / モバイルバッテリ接続) ===== */}
     <TYPE_C_31_M_12 name="J1" pcbX={-31} pcbY={12} pcbRotation={-90} schX={-52} schY={0} />
-    <trace from=".J1 > .pin15" to="net.VIN_RAW" thickness="0.8mm" />
-    <trace from=".J1 > .pin16" to="net.VIN_RAW" thickness="0.8mm" />
+    <trace from=".J1 > .pin15" to="net.VIN_RAW" thickness="1.2mm" />
+    <trace from=".J1 > .pin16" to="net.VIN_RAW" thickness="1.2mm" />
     <trace from=".J1 > .pin13" to="net.GND" />
     <trace from=".J1 > .pin14" to="net.GND" />
     <trace from=".J1 > .pin1" to="net.GND" />
@@ -101,9 +101,11 @@ export default () => (
     <trace from=".J1 > .pin7" to="net.USB_DM" />
 
     {/* 入力 PTC ヒューズ: VIN_RAW → VBUS */}
-    <fuse name="F1" footprint="1812" currentRating="2A" voltageRating="30V" supplierPartNumbers={{ jlcpcb: ["C960026"] }} pcbX={-25} pcbY={20} schX={-46} schY={4} />
-    <trace from=".F1 > .pin1" to="net.VIN_RAW" thickness="0.8mm" />
-    <trace from=".F1 > .pin2" to="net.VBUS" thickness="0.8mm" />
+    {/* F1 は J1 の VBUS パッド (x=-28.83, y=9.6/14.4) 直近に配置し、入力高電流経路 VIN_RAW を
+        最短化する (遠回りすると autorouter が最小幅に絞り込むため)。 */}
+    <fuse name="F1" footprint="1812" currentRating="2A" voltageRating="30V" supplierPartNumbers={{ jlcpcb: ["C960026"] }} pcbX={-24} pcbY={12} schX={-46} schY={4} />
+    <trace from=".F1 > .pin1" to="net.VIN_RAW" thickness="1.2mm" />
+    <trace from=".F1 > .pin2" to="net.VBUS" thickness="1.2mm" />
 
     {/* 入力保護 TVS (SMAJ12A): 9V バス向け。クランプ ~19.9V で TPS5430 の VIN 絶対最大 36V を
         十分下回る (SMAJ24A=クランプ38.9V は 36V 超で不適のため変更)。JLCPCB preferred 品。 */}
@@ -166,7 +168,7 @@ export default () => (
 
     {/* ===== TPS5430 降圧 5V/3A ===== */}
     <TPS5430DDAR name="U2" pcbX={-1} pcbY={9} schX={0} schY={0} />
-    <trace from=".U2 > .VIN" to="net.VBUS" thickness="0.8mm" />
+    <trace from=".U2 > .VIN" to="net.VBUS" thickness="1.2mm" />
     <trace from=".U2 > .GND" to="net.GND" />
     <trace from=".U2 > .PowerPAD" to="net.GND" />
     {/* PowerPAD 直下サーマルビア x4 */}
@@ -175,16 +177,16 @@ export default () => (
     <via fromLayer="top" toLayer="bottom" holeDiameter="0.3mm" outerDiameter="0.6mm" pcbX={-1.6} pcbY={9.6} connectsTo="net.GND" />
     <via fromLayer="top" toLayer="bottom" holeDiameter="0.3mm" outerDiameter="0.6mm" pcbX={-0.4} pcbY={9.6} connectsTo="net.GND" />
     <capacitor name="Cin" capacitance="10uF" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C15850"] }} pcbX={-7} pcbY={17} schX={-8} schY={4} />
-    <trace from=".Cin > .pin1" to="net.VBUS" thickness="0.8mm" />
+    <trace from=".Cin > .pin1" to="net.VBUS" thickness="1.2mm" />
     <trace from=".Cin > .pin2" to="net.GND" />
     <capacitor name="Cb" capacitance="10nF" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C57112"] }} pcbX={-7} pcbY={2} schX={-8} schY={-4} />
     <trace from=".Cb > .pin1" to=".U2 > .BOOT" />
     <trace from=".Cb > .pin2" to=".U2 > .PH" />
     <SWPA8040S330MT name="L1" pcbX={10} pcbY={17} schX={6} schY={0} />
-    <trace from=".U2 > .PH" to=".L1 > .pin1" thickness="0.8mm" />
-    <trace from=".L1 > .pin2" to="net.V5_RAW" thickness="0.8mm" />
+    <trace from=".U2 > .PH" to=".L1 > .pin1" thickness="1.2mm" />
+    <trace from=".L1 > .pin2" to="net.V5_RAW" thickness="1.2mm" />
     <diode name="D3" footprint="sma" supplierPartNumbers={{ jlcpcb: ["C8678"] }} pcbX={7} pcbY={1} schX={0} schY={-7} />
-    <trace from=".D3 > .cathode" to=".U2 > .PH" thickness="0.8mm" />
+    <trace from=".D3 > .cathode" to=".U2 > .PH" thickness="1.2mm" />
     <trace from=".D3 > .anode" to="net.GND" />
     <resistor name="Rt" resistance="30.9k" footprint="0603" supplierPartNumbers={{ jlcpcb: ["C2930090"] }} pcbX={16} pcbY={9} schX={11} schY={2} />
     <trace from=".Rt > .pin1" to="net.V5_RAW" />
@@ -203,8 +205,8 @@ export default () => (
     <trace from=".Co2 > .pin2" to="net.GND" />
     {/* フェライトビーズ: V5_RAW → V5 (ポストフィルタ) */}
     <chip name="FB1" footprint="0805" pinLabels={{ pin1: "a", pin2: "b" }} supplierPartNumbers={{ jlcpcb: ["C1015"] }} pcbX={25} pcbY={9} schX={19} schY={0} />
-    <trace from=".FB1 > .a" to="net.V5_RAW" thickness="0.8mm" />
-    <trace from=".FB1 > .b" to="net.V5" thickness="0.8mm" />
+    <trace from=".FB1 > .a" to="net.V5_RAW" thickness="1.2mm" />
+    <trace from=".FB1 > .b" to="net.V5" thickness="1.2mm" />
     <capacitor name="Cf" capacitance="10uF" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C15850"] }} pcbX={30} pcbY={12} schX={23} schY={0} />
     <trace from=".Cf > .pin1" to="net.V5" />
     <trace from=".Cf > .pin2" to="net.GND" />
@@ -221,10 +223,10 @@ export default () => (
         トリップし、Pi(J4) を巻き込まずにドライブ系だけ切り離す (USB ポートの定石)。
         F2 は F1 と同型 (C960026, 1812, 2A hold) で部品種を増やさない。 */}
     <fuse name="F2" footprint="1812" currentRating="2A" voltageRating="30V" supplierPartNumbers={{ jlcpcb: ["C960026"] }} pcbX={16} pcbY={-6} schX={36} schY={4} />
-    <trace from=".F2 > .pin1" to="net.V5" thickness="0.8mm" />
-    <trace from=".F2 > .pin2" to="net.V5_DRV" thickness="0.8mm" />
+    <trace from=".F2 > .pin1" to="net.V5" thickness="1.2mm" />
+    <trace from=".F2 > .pin2" to="net.V5_DRV" thickness="1.2mm" />
     <AF_90__WJDG name="J3" pcbX={6} pcbY={-13} schX={44} schY={4} />
-    <trace from=".J3 > .VCC" to="net.V5_DRV" thickness="0.8mm" />
+    <trace from=".J3 > .VCC" to="net.V5_DRV" thickness="1.2mm" />
     <trace from=".J3 > .D_POS" to="net.DRV_DP" />
     <trace from=".J3 > .D_NEG" to="net.DRV_DM" />
     <trace from=".J3 > .GND" to="net.GND" />
@@ -242,7 +244,7 @@ export default () => (
     {/* ===== Pi Zero 2 W 接続ヘッダ ===== */}
     {/* J4: Pi GPIO 5V 給電 (5V / GND) */}
     <pinheader name="J4" pinCount={2} pitch="2.54mm" footprint="pinrow2" pcbX={-24} pcbY={-22} schX={44} schY={-8} />
-    <trace from=".J4 > .pin1" to="net.V5" thickness="0.8mm" />
+    <trace from=".J4 > .pin1" to="net.V5" thickness="1.2mm" />
     <trace from=".J4 > .pin2" to="net.GND" />
     {/* J5: Pi USB データ (D+ / D- / GND)。Pi の micro-USB(ホスト) へ。VBUS は通さない */}
     <pinheader name="J5" pinCount={3} pitch="2.54mm" footprint="pinrow3" pcbX={-15} pcbY={-22} schX={44} schY={-14} />
