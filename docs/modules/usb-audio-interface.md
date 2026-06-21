@@ -42,12 +42,12 @@ class-compliant な UAC2 を Core Audio、USB MIDI を Core MIDI で**ネイテ�
 |------|------|-----------|------|
 | USB オーディオ MCU | XU316-1024-QF60B | QFN-60 (~7×7mm) | [LCSC C6617472](https://www.lcsc.com/product-detail/C6617472.html) / [JLCPCB C6617472](https://jlcpcb.com/partdetail/XMOS-XU316_1024_QF60BC24/C6617472) |
 | 4ch ADC | AK5554VN | QFN-48 EP | [JLCPCB C2651627](https://jlcpcb.com/partdetail/Asahi_KaseiMicrodevices-AK5554VN/C2651627) (~$14, extended) |
-| ステレオ DAC | ES9038Q2M | QFN-40 | [LCSC C2682306](https://www.lcsc.com/product-detail/digital-to-analog-converters-dac_ess-tech-es9038q2m_C2682306.html) (~$1.66) |
+| ステレオ DAC | ES9038Q2M | 30-QFN (3×5mm) | [LCSC C2682306](https://www.lcsc.com/product-detail/digital-to-analog-converters-dac_ess-tech-es9038q2m_C2682306.html) (~$1.66)。typ 40mW と低消費 |
 | マスタクロック XO | 22.5792MHz / 24.576MHz | 低ジッタ XO ×2 | Crystek / NDK / Accusilicon 級 |
 | ロードスイッチ | TPS22918 | ソフトスタート/突入対策 | TI |
 | Buck (コア 0.9V) | TPS62823 | 小型・高効率 | TI |
 | Buck (1.8V / 3.3V) | TPS62913 ×2 | 低ノイズ低リップル | TI |
-| 超低ノイズ LDO | LT3045 ×3 | ADC / DAC / クロック 個別 | ADI |
+| 超低ノイズ LDO | LT3045 ×2 | DAC 3.3V / クロック 3.3V 個別 (ADC は 5V_FILT 直結) | [LCSC C666584](https://www.lcsc.com/product-detail/C666584.html) |
 | ± チャージポンプ LDO | LM27762 | オペアンプ ±4.5V | TI |
 | MIDI 入力絶縁 | 6N137 または H11L1 | フォトカプラ | - |
 | 入力オペアンプ | (SE→差動, ±4.5V 駆動) | 候補: 低ノイズ汎用 | TBD |
@@ -146,13 +146,15 @@ USB VBUS 5V
  │   ├─ Buck TPS62913 (低ノイズ) → 1.8V  XMOS (VDDIOB18 含む)
  │   └─ Buck TPS62913          → 3.3V  XMOS I/O・ロジック
  │
- ├─ アナログ (リニアのみ・5V_FILT から直接)
- │   ├─ LT3045 → 3.3V AVDD (ADC AK5554)
- │   ├─ LT3045 → 3.3V AVDD (DAC ES9038Q2M)
- │   └─ LM27762 → ±4.5V  オペアンプ (差動入力段・出力バッファ)
+ ├─ アナログ
+ │   ├─ 5V_FILT (TPS22918 出力) →[フェライト+LC]→ 5.0V AVDD/VREFH (ADC AK5554)
+ │   │      ※ AK5554 の AVDD は 4.5-5.5V 仕様。5V バスから LDO で 5V は作れないため
+ │   │        フィルタした VBUS を直接供給する (2026-06-22 修正、変更ログ参照)
+ │   ├─ LT3045 → 3.3V AVDD/VCCA (DAC ES9038Q2M、5V_FILT 入力)
+ │   └─ LM27762 → ±4.5V  オペアンプ (差動入力段・出力バッファ、5V_FILT 入力)
  │
  └─ クロック (最優先で独立)
-     └─[LC プリフィルタ]→ LT3045 → 3.3V → デュアル XO
+     └─[LC プリフィルタ]→ LT3045 → 3.3V → デュアル XO (LT3045 は計 2 個: DAC / クロック)
 
  シーケンス: 3.3V + 1.8V → 0.9V の順 (XMOS 要件)。VDDIOB18 を最後にしない。
 ```
@@ -168,8 +170,10 @@ USB VBUS 5V
 | クロック | ~40mA |
 | **合計** | **~365mA** |
 
-> **要再見積もり**: 上記はドラフト時の概算。DAC を ES9038Q2M に確定したため、DAC 消費が
-> 想定より大きい可能性がある。実 BOM 確定後に再計算し、VBUS ≤500mA に収まることを確認する。
+> **補足 (2026-06-22)**: ES9038Q2M は typ 40mW と低消費のため DAC 側の電流懸念は小さい
+> (ドラフトの「DAC が想定より食う」懸念は撤回)。ただし AK5554 の AVDD/VREFH が 5V 系で
+> ~22mA、TVDD ~9-21mA、加えて OPA1612 ×3 (各 ±、無信号 ~3.6mA/amp) が増える。実 BOM
+> 確定後に再計算し、VBUS ≤500mA に収まることを確認する。
 
 ### 必ず入れる 3 点
 
