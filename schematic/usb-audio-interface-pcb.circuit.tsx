@@ -81,7 +81,8 @@ export default () => (
         USB-C (メス・横置き TYPE_C_31_M_12) ― 左辺 下
         VBUS=B4A9/A4B9, GND=A1B12/B1A12/EH, CC1=A5, CC2=B5, D+=A6/B6, D-=A7/B7
         ============================================================ */}
-    <TYPE_C_31_M_12 name="J1" layer="top" pcbX={-45} pcbY={-22} schX={-60} schY={0} />
+    {/* 開口部を左辺 (-x) 向きに = オーディオジャックと同じ向き。デフォルトは -y(下)向きなので 270° 回転 */}
+    <TYPE_C_31_M_12 name="J1" layer="top" pcbRotation={270} pcbX={-45} pcbY={-22} schX={-60} schY={0} />
     <trace from=".J1 > .B4A9" to="net.VBUS" thickness="0.8mm" />
     <trace from=".J1 > .A4B9" to="net.VBUS" thickness="0.8mm" />
     <trace from=".J1 > .A1B12" to="net.GND" />
