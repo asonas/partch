@@ -11,7 +11,9 @@
  *  - USB-C は横置き (エッジ実装) の TYPE_C_31_M_12 (メス)。
  *  - ライン/MIDI ジャックはマル信 MJ-352W-O (3.5mm ステレオ・3 端子・スイッチなし・L 型・
  *    スルーホール、秋月 g108958)。Tip/Ring/Sleeve の 3 端子。手はんだ実装。
- *  - 余白を抑えるため基板は 100×104mm にコンパクト化 (部品間隔を詰めて配置)。
+ *  - 余白を抑えるため基板は 100×82mm にコンパクト化。電源ツリー (U4〜U7) を最下段から
+ *    U3 周辺・中央下の空き帯へ一列に引き上げ、U17↔U3 の隙間を埋めて高さを詰めた。
+ *  - 全体を <group pcbY> で上方シフトして基板中央に再センタリング (schematic 座標は不変)。
  *
  * 重要な前提 / 申し送り (docs/modules/usb-audio-interface-handoff.md に詳述):
  *  - XMOS のポート (X0Dxx / X1Dxx) は「ソフトウェア定義」。本ファイルの機能割当は仮割当で、
@@ -76,13 +78,14 @@ const TRSJack = ({ label, ...props }: any) => (
 )
 
 export default () => (
-  <board width="100mm" height="104mm" layers={4}>
+  <board width="100mm" height="82mm" layers={4}>
+   <group pcbY={-11}>
     {/* ============================================================
         USB-C (メス・横置き TYPE_C_31_M_12) ― 左辺 下
         VBUS=B4A9/A4B9, GND=A1B12/B1A12/EH, CC1=A5, CC2=B5, D+=A6/B6, D-=A7/B7
         ============================================================ */}
     {/* 開口部を左辺 (-x) 向きに = オーディオジャックと同じ向き。デフォルトは -y(下)向きなので 270° 回転 */}
-    <TYPE_C_31_M_12 name="J1" layer="top" pcbRotation={270} pcbX={-45} pcbY={-22} schX={-60} schY={0} />
+    <TYPE_C_31_M_12 name="J1" layer="top" pcbRotation={270} pcbX={-45} pcbY={-20} schX={-60} schY={0} />
     <trace from=".J1 > .B4A9" to="net.VBUS" thickness="0.8mm" />
     <trace from=".J1 > .A4B9" to="net.VBUS" thickness="0.8mm" />
     <trace from=".J1 > .A1B12" to="net.GND" />
@@ -95,15 +98,15 @@ export default () => (
     <trace from=".J1 > .B6" to="net.USB_DP" />
     <trace from=".J1 > .A7" to="net.USB_DM" />
     <trace from=".J1 > .B7" to="net.USB_DM" />
-    <resistor name="Rcc1" resistance="5.1k" footprint="0402" supplierPartNumbers={PN.r5k1} pcbX={-30} pcbY={-20} schX={-56} schY={-6} />
-    <resistor name="Rcc2" resistance="5.1k" footprint="0402" supplierPartNumbers={PN.r5k1} pcbX={-30} pcbY={-24} schX={-56} schY={-9} />
+    <resistor name="Rcc1" resistance="5.1k" footprint="0402" supplierPartNumbers={PN.r5k1} pcbX={-32} pcbY={-14} schX={-56} schY={-6} />
+    <resistor name="Rcc2" resistance="5.1k" footprint="0402" supplierPartNumbers={PN.r5k1} pcbX={-32} pcbY={-18} schX={-56} schY={-9} />
     <trace from=".J1 > .A5" to=".Rcc1 > .pin1" />
     <trace from=".Rcc1 > .pin2" to="net.GND" />
     <trace from=".J1 > .B5" to=".Rcc2 > .pin1" />
     <trace from=".Rcc2 > .pin2" to="net.GND" />
 
     {/* USB データ線 ESD 保護 */}
-    <USBLC6_2SC6 name="U2" pcbX={-26} pcbY={-28} schX={-50} schY={4} />
+    <USBLC6_2SC6 name="U2" pcbX={-30} pcbY={-24} schX={-50} schY={4} />
     <trace from=".U2 > .pin1" to="net.USB_DP" />
     <trace from=".U2 > .pin6" to="net.USB_DP" />
     <trace from=".U2 > .pin3" to="net.USB_DM" />
@@ -112,105 +115,105 @@ export default () => (
     <trace from=".U2 > .VBUS" to="net.VBUS" />
 
     {/* ロードスイッチ + ソフトスタート */}
-    <TPS22918DBVR name="U3" pcbX={-20} pcbY={-24} schX={-46} schY={0} />
+    <TPS22918DBVR name="U3" pcbX={-20} pcbY={-20} schX={-46} schY={0} />
     <trace from=".U3 > .VIN" to="net.VBUS" thickness="0.6mm" />
     <trace from=".U3 > .VOUT" to="net.V5F" thickness="0.6mm" />
     <trace from=".U3 > .GND" to="net.GND" />
     <trace from=".U3 > .ON" to="net.VBUS" />
-    <capacitor name="Css" capacitance="10nF" footprint="0402" pcbX={-16} pcbY={-27} schX={-43} schY={-4} />
+    <capacitor name="Css" capacitance="10nF" footprint="0402" pcbX={-15} pcbY={-16} schX={-43} schY={-4} />
     <trace from=".U3 > .CT" to=".Css > .pin1" />
     <trace from=".Css > .pin2" to="net.GND" />
-    <capacitor name="Cin5" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-24} pcbY={-32} schX={-46} schY={-8} />
+    <capacitor name="Cin5" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-26} pcbY={-20} schX={-46} schY={-8} />
     <trace from=".Cin5 > .pin1" to="net.VBUS" />
     <trace from=".Cin5 > .pin2" to="net.GND" />
-    <capacitor name="Cf5a" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-19} pcbY={-32} schX={-42} schY={-8} />
+    <capacitor name="Cf5a" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-26} pcbY={-24} schX={-42} schY={-8} />
     <trace from=".Cf5a > .pin1" to="net.V5F" />
     <trace from=".Cf5a > .pin2" to="net.GND" />
 
     {/* ============================================================
-        電源ツリー ― 下辺バンド (y -42..-51)
+        電源ツリー ― U3 右隣・中央下の帯 (y≈-16) に一列。U17↔U3 の空きを埋める
         シーケンス: 3.3V + 1.8V を 0.9V より先に。VDDIOB18 を最後にしない。TODO(SEQ)
         ============================================================ */}
     {/* Buck 3.3V */}
-    <TPS62913RPUR name="U4" pcbX={-24} pcbY={-44} schX={-30} schY={-20} />
+    <TPS62913RPUR name="U4" pcbX={-3} pcbY={-16} schX={-30} schY={-20} />
     <trace from=".U4 > .VIN" to="net.V5F" thickness="0.5mm" />
     <trace from=".U4 > .VO" to="net.V3V3" thickness="0.5mm" />
     <trace from=".U4 > .PGND" to="net.GND" />
     <trace from=".U4 > .PSNS" to="net.V3V3" />
-    <inductor name="L4" inductance="2.2uH" footprint="0806" pcbX={-20} pcbY={-44} schX={-27} schY={-20} />
+    <inductor name="L4" inductance="2.2uH" footprint="0806" pcbX={1} pcbY={-16} schX={-27} schY={-20} />
     <trace from=".U4 > .SW" to=".L4 > .pin1" thickness="0.5mm" />
     <trace from=".L4 > .pin2" to="net.V3V3" thickness="0.5mm" />
-    <resistor name="R4t" resistance="31.6k" footprint="0402" pcbX={-16} pcbY={-42} schX={-24} schY={-18} />
-    <resistor name="R4b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={-16} pcbY={-46} schX={-24} schY={-22} />
+    <resistor name="R4t" resistance="31.6k" footprint="0402" pcbX={-3} pcbY={-12} schX={-24} schY={-18} />
+    <resistor name="R4b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={-3} pcbY={-20} schX={-24} schY={-22} />
     <trace from=".R4t > .pin1" to="net.V3V3" />
     <trace from=".R4t > .pin2" to=".U4 > .FB" />
     <trace from=".R4b > .pin1" to=".U4 > .FB" />
     <trace from=".R4b > .pin2" to="net.GND" />
-    <capacitor name="C4i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-28} pcbY={-48} schX={-30} schY={-24} />
+    <capacitor name="C4i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-7} pcbY={-16} schX={-30} schY={-24} />
     <trace from=".C4i > .pin1" to="net.V5F" />
     <trace from=".C4i > .pin2" to="net.GND" />
-    <capacitor name="C4o" capacitance="22uF" footprint="0805" pcbX={-20} pcbY={-50} schX={-24} schY={-24} />
+    <capacitor name="C4o" capacitance="22uF" footprint="0805" pcbX={1} pcbY={-20} schX={-24} schY={-24} />
     <trace from=".C4o > .pin1" to="net.V3V3" />
     <trace from=".C4o > .pin2" to="net.GND" />
 
     {/* Buck 1.8V */}
-    <TPS62913RPUR name="U5" pcbX={-8} pcbY={-44} schX={-14} schY={-20} />
+    <TPS62913RPUR name="U5" pcbX={11} pcbY={-16} schX={-14} schY={-20} />
     <trace from=".U5 > .VIN" to="net.V5F" thickness="0.5mm" />
     <trace from=".U5 > .VO" to="net.V1V8" thickness="0.5mm" />
     <trace from=".U5 > .PGND" to="net.GND" />
     <trace from=".U5 > .PSNS" to="net.V1V8" />
-    <inductor name="L5" inductance="2.2uH" footprint="0806" pcbX={-4} pcbY={-44} schX={-11} schY={-20} />
+    <inductor name="L5" inductance="2.2uH" footprint="0806" pcbX={15} pcbY={-16} schX={-11} schY={-20} />
     <trace from=".U5 > .SW" to=".L5 > .pin1" thickness="0.5mm" />
     <trace from=".L5 > .pin2" to="net.V1V8" thickness="0.5mm" />
-    <resistor name="R5t" resistance="12.4k" footprint="0402" pcbX={0} pcbY={-42} schX={-8} schY={-18} />
-    <resistor name="R5b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={0} pcbY={-46} schX={-8} schY={-22} />
+    <resistor name="R5t" resistance="12.4k" footprint="0402" pcbX={11} pcbY={-12} schX={-8} schY={-18} />
+    <resistor name="R5b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={11} pcbY={-20} schX={-8} schY={-22} />
     <trace from=".R5t > .pin1" to="net.V1V8" />
     <trace from=".R5t > .pin2" to=".U5 > .FB" />
     <trace from=".R5b > .pin1" to=".U5 > .FB" />
     <trace from=".R5b > .pin2" to="net.GND" />
-    <capacitor name="C5i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={-12} pcbY={-50} schX={-14} schY={-24} />
+    <capacitor name="C5i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={7} pcbY={-16} schX={-14} schY={-24} />
     <trace from=".C5i > .pin1" to="net.V5F" />
     <trace from=".C5i > .pin2" to="net.GND" />
-    <capacitor name="C5o" capacitance="22uF" footprint="0805" pcbX={-4} pcbY={-50} schX={-8} schY={-24} />
+    <capacitor name="C5o" capacitance="22uF" footprint="0805" pcbX={15} pcbY={-20} schX={-8} schY={-24} />
     <trace from=".C5o > .pin1" to="net.V1V8" />
     <trace from=".C5o > .pin2" to="net.GND" />
 
     {/* Buck 0.9V コア */}
-    <TPS62823DLCR name="U6" pcbX={8} pcbY={-44} schX={2} schY={-20} />
+    <TPS62823DLCR name="U6" pcbX={25} pcbY={-16} schX={2} schY={-20} />
     <trace from=".U6 > .VIN" to="net.V5F" thickness="0.5mm" />
     <trace from=".U6 > .EN" to="net.V3V3" />
     <trace from=".U6 > .PGND" to="net.GND" />
     <trace from=".U6 > .AGND" to="net.GND" />
-    <inductor name="L6" inductance="1uH" footprint="0806" pcbX={12} pcbY={-44} schX={5} schY={-20} />
+    <inductor name="L6" inductance="1uH" footprint="0806" pcbX={29} pcbY={-16} schX={5} schY={-20} />
     <trace from=".U6 > .SW" to=".L6 > .pin1" thickness="0.5mm" />
     <trace from=".L6 > .pin2" to="net.V0V9" thickness="0.5mm" />
-    <resistor name="R6t" resistance="5k" footprint="0402" pcbX={16} pcbY={-42} schX={8} schY={-18} />
-    <resistor name="R6b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={16} pcbY={-46} schX={8} schY={-22} />
+    <resistor name="R6t" resistance="5k" footprint="0402" pcbX={25} pcbY={-12} schX={8} schY={-18} />
+    <resistor name="R6b" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={25} pcbY={-20} schX={8} schY={-22} />
     <trace from=".R6t > .pin1" to="net.V0V9" />
     <trace from=".R6t > .pin2" to=".U6 > .FB" />
     <trace from=".R6b > .pin1" to=".U6 > .FB" />
     <trace from=".R6b > .pin2" to="net.GND" />
-    <capacitor name="C6i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={4} pcbY={-50} schX={2} schY={-24} />
+    <capacitor name="C6i" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={21} pcbY={-16} schX={2} schY={-24} />
     <trace from=".C6i > .pin1" to="net.V5F" />
     <trace from=".C6i > .pin2" to="net.GND" />
-    <capacitor name="C6o" capacitance="22uF" footprint="0805" pcbX={12} pcbY={-50} schX={8} schY={-24} />
+    <capacitor name="C6o" capacitance="22uF" footprint="0805" pcbX={29} pcbY={-20} schX={8} schY={-24} />
     <trace from=".C6o > .pin1" to="net.V0V9" />
     <trace from=".C6o > .pin2" to="net.GND" />
 
     {/* LDO: DAC アナログ 3.3V */}
-    <LT3045IDD_TRPBF name="U7" pcbX={24} pcbY={-44} schX={22} schY={-20} />
+    <LT3045IDD_TRPBF name="U7" pcbX={39} pcbY={-16} schX={22} schY={-20} />
     <trace from=".U7 > .IN1" to="net.V5F" />
     <trace from=".U7 > .IN2" to="net.V5F" />
     <trace from=".U7 > .OUT" to="net.VDAC3V3" />
     <trace from=".U7 > .OUTS" to="net.VDAC3V3" />
     <trace from=".U7 > .GND" to="net.GND" />
-    <resistor name="R7set" resistance="33k" footprint="0402" pcbX={28} pcbY={-42} schX={25} schY={-18} />
+    <resistor name="R7set" resistance="33k" footprint="0402" pcbX={43} pcbY={-13} schX={25} schY={-18} />
     <trace from=".U7 > .SET" to=".R7set > .pin1" />
     <trace from=".R7set > .pin2" to="net.GND" />
-    <resistor name="R7ilim" resistance="20k" footprint="0402" pcbX={28} pcbY={-46} schX={25} schY={-22} />
+    <resistor name="R7ilim" resistance="20k" footprint="0402" pcbX={43} pcbY={-19} schX={25} schY={-22} />
     <trace from=".U7 > .ILIM" to=".R7ilim > .pin1" />
     <trace from=".R7ilim > .pin2" to="net.GND" />
-    <capacitor name="C7o" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={22} pcbY={-50} schX={28} schY={-22} />
+    <capacitor name="C7o" capacitance="10uF" footprint="0805" supplierPartNumbers={PN.c10u} pcbX={35} pcbY={-16} schX={28} schY={-22} />
     <trace from=".C7o > .pin1" to="net.VDAC3V3" />
     <trace from=".C7o > .pin2" to="net.GND" />
 
@@ -540,5 +543,6 @@ export default () => (
     <resistor name="Rbtn" resistance="10k" footprint="0402" supplierPartNumbers={PN.r10k} pcbX={-7} pcbY={-2} schX={1} schY={14} />
     <trace from=".Rbtn > .pin1" to="net.MON_BTN" />
     <trace from=".Rbtn > .pin2" to="net.V3V3" />
+   </group>
   </board>
 )
