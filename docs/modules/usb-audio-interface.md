@@ -49,9 +49,23 @@ class-compliant な UAC2 を Core Audio、USB MIDI を Core MIDI で**ネイテ�
 | Buck (1.8V / 3.3V) | TPS62913 ×2 | 低ノイズ低リップル | TI |
 | 超低ノイズ LDO | LT3045 ×2 | DAC 3.3V / クロック 3.3V 個別 (ADC は 5V_FILT 直結) | [LCSC C666584](https://www.lcsc.com/product-detail/C666584.html) |
 | ± チャージポンプ LDO | LM27762 | オペアンプ ±4.5V | TI |
-| MIDI 入力絶縁 | 6N137 または H11L1 | フォトカプラ | - |
-| 入力オペアンプ | (SE→差動, ±4.5V 駆動) | 候補: 低ノイズ汎用 | TBD |
-| 出力オペアンプ | (差動→SE LPF, ±4.5V 駆動) | 候補: オーディオ用 | TBD |
+| MIDI 入力絶縁 | H11L1S | フォトカプラ SMD | 既存 import |
+| MIDI 出力バッファ | 74HC04 | 六回路インバータ | 既存 import |
+| クロック mux | SN74LVC1G157 | 2:1 セレクタ SC70-6 | [LCSC C22469913](https://www.lcsc.com/product-detail/C22469913.html) |
+| 入出力オペアンプ ×3 | OPA1612AIDR | SOIC-8、±4.5V 駆動、入力 SE→差動 / 出力 LPF | [LCSC C94590](https://www.lcsc.com/product-detail/C94590.html) |
+| USB-C コネクタ | TYPE_C_31_M_12 (メス・横置きエッジ実装) | 16P SMD | 既存 import |
+| 3.5mm ジャック ×5 | マル信 MJ-352W-O (ステレオ・3端子・スイッチなし・L型) | スルーホール手はんだ、本体 17.6×11.5×6mm | [秋月 108958](https://akizukidenshi.com/catalog/g/g108958/) |
+
+### コネクタ配置 (ユーザー指定 2026-06-22)
+
+- ジャック類はすべて同一面 (PCB top) に配置する。
+- **左辺 (入力側)** に集約: ライン入力 IN 1/2・IN 3/4、MIDI IN、MIDI OUT、USB-C。
+- **右辺 (入力と反対辺)**: イヤホンで聞くライン出力 OUT L/R のみ。
+- USB-C は基板に対して垂直 (立て付け) ではなく**横置き (エッジ実装)** の TYPE_C_31_M_12
+  (メス) を使用する。
+- ジャックはマル信 MJ-352W-O (3 端子 Tip/Ring/Sleeve、スルーホール手はんだ)。フットプリント
+  座標は図面の概略値で、発注前に図面と現物で要確認 (申し送り TODO: JACK_FP)。
+- 上記に伴い基板サイズは 120×120mm に拡張 (左辺に 4 ジャック + USB-C を収めるため)。
 
 ## アーキテクチャ
 

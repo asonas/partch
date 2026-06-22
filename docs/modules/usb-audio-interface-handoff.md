@@ -56,6 +56,10 @@
   DRC クリーンにできない見込み。最終配線・内層プレーン・DRC は KiCad export 後に手作業。
 - tscircuit はアナログ回路の動作シミュレーションを行わないため、差動変換・LPF・MIDI 電流
   ループの「電気的な正しさ」はレビューと実機でのみ確認可能。
+- **スナップショット SVG は未コミット**: `tsci snapshot` の PCB レンダリングが本基板の密度
+  (120×120mm・約80部品) では非常に低速で実用的に完了しなかったため、旧レイアウトの SVG は
+  削除した。必要時に `cd schematic && npx tsci snapshot usb-audio-interface-pcb.circuit.tsx -u`
+  で再生成すること (時間がかかる)。netlist/placement チェックは上記の通りクリーン。
 
 ## 必ず解決すべき TODO (発注前)
 
@@ -82,6 +86,11 @@
    補償を各データシートで確定。インダクタの JLCPCB 部品番号も未確定。
 9. **TODO(XO)**: SX3M 系 XO のピン (OUT/OE/NC) をデータシートで確認。OE があれば mux を
    使わず OE 選択も可。低ジッタ重視なら NDK/Crystek 級への差し替えも検討 (3225 互換)。
+11. **TODO(JACK_FP)**: ジャックはマル信 **MJ-352W-O** (3.5mm ステレオ・3 端子・スイッチなし・
+    L 型・スルーホール、秋月 g108958)。端子 1=Tip, 2=Ring, 3=Sleeve(GND)。手はんだ実装
+    (JLCPCB SMT 対象外)。フットプリントのホール座標 (横ピッチ約 5.05/4.55、中央端子の縦
+    オフセット約 2.1mm、3-φ0.8) は図面の概略値で実装したため、発注前に
+    `docs/datasheets/MJ-352W-O-datasheet.pdf` の寸法で正確な座標を確定すること。
 10. **LT3045 データシート**: analog.com が自動ダウンロードを拒否 (HTTP/2 / タイムアウト)。
     手動で取得して `docs/datasheets/LT3045-datasheet.pdf` に保存すること。
 
