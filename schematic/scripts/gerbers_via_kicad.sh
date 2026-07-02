@@ -52,6 +52,11 @@ else
   mv "${base}.tmp.kicad_pcb" "$work/board.kicad_pcb"
 fi
 
+# 1b. Floor tscircuit's auto-generated refdes silk text (0.30-0.47mm) to a
+#     legible 1.0mm. These printed illegibly on the v1 board; tscircuit has
+#     no API to size them. See fix_kicad_silk_min_text.py for scope/rationale.
+python3 "$(cd "$(dirname "$0")" && pwd)/fix_kicad_silk_min_text.py" "$work/board.kicad_pcb"
+
 # 2. KiCad board -> Gerbers (plain RS-274X, --no-x2) + Excellon drill.
 #    内層 (In1.Cu/In2.Cu) はボードに存在する場合のみプロット対象に加える。
 #    4層基板で内層を落とすと配線欠落した基板になる (2026-07-04 の powerbase-pd で実例)。

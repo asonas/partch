@@ -86,7 +86,7 @@ const XiaoRP2040 = (props: ChipProps<typeof xiaoPinLabels>) => (
         ))}
         {/* 外形 17.8 x 21mm、USB コネクタ側を示すシルク */}
         <silkscreenrect pcbX={0} pcbY={0} width="17.8mm" height="21mm" />
-        <silkscreentext text="USB" pcbX={0} pcbY={8.5} fontSize={1.6} />
+        <silkscreentext text="USB" pcbX={0} pcbY={8.5} fontSize={2.1} />
       </footprint>
     }
     schPinArrangement={{
@@ -155,9 +155,12 @@ const Pcm5102aKit = (props: ChipProps<typeof pcm5102aPinLabels>) => (
         ))}
         {/* キット基板外形 17.5 x 25.5mm */}
         <silkscreenrect pcbX={0} pcbY={0} width="17.5mm" height="25.5mm" />
-        {/* pin1 マーカー: ドット + 文字。pin1 はローカル (-7.62, 11.43) = 左上 */}
-        <silkscreencircle pcbX={-7.62} pcbY={13.0} radius="0.7mm" />
-        <silkscreentext text="PCM5102A pin1" pcbX={-2.5} pcbY={13.0} fontSize={1.3} />
+        {/* pin1 マーカー: pin1 穴の真横に「1」テキスト。pin1 はローカル (-7.62, 11.43) = 左上。
+            ドット (silkscreencircle) は使わない: オフセット付き circle は KiCad
+            エクスポータが footprint 回転を二重適用して約 20mm ずれる (text は正常)。
+            部品名ラベルは「1」と重ならないよう短縮 */}
+        <silkscreentext text="1" pcbX={-7.62} pcbY={13.2} fontSize={1.5} />
+        <silkscreentext text="PCM5102A" pcbX={-2.5} pcbY={11.5} fontSize={1.5} />
       </footprint>
     }
     schPinArrangement={{
@@ -208,7 +211,7 @@ const Thonkiconn = ({
         <silkscreenrect pcbX={0} pcbY={-0.75} width="9mm" height="10.5mm" />
         <silkscreencircle pcbX={0} pcbY={0} radius="1.8mm" />
         {label ? (
-          <silkscreentext text={label} pcbX={0} pcbY={-8.2} fontSize={1.4} />
+          <silkscreentext text={label} pcbX={0} pcbY={-8.2} fontSize={1.8} />
         ) : null}
       </footprint>
     }
@@ -309,6 +312,12 @@ const PotRK09 = (props: ChipProps<typeof potPinLabels>) => (
 //   - 電解コンは高さがパネルと干渉するため裏面(bottom)実装想定 → 裏面からも極性が見える。
 //   - pin1(+) はローカル -X。配置 pcbRotation=90 で基板 -Y (下=USB/AUDIO OUT 側) に来る。
 //     「+」を pin1 側に置くと、実機でも「+ は下の穴」で統一される。
+//   - 表面の refdes は末尾に空白を付けて部品名と不一致にする。tscircuit の KiCad
+//     エクスポータは部品名と完全一致するテキストを fp_text reference で出力し、
+//     KiCad は footprint あたり reference を 1 つしか保持しないため、一致させると
+//     表裏どちらかが脱落する (v1.1 初版で表面が消えた)。裏面は一致のままにして
+//     reference 枠を使う。
+//   - fontSize は KiCad 変換で 2/3 になる。1.5 -> 実寸 1.0mm、2.1 -> 実寸 1.4mm。
 const ecapFootprint = (refLabel: string) => (
   <footprint>
     <platedhole
@@ -331,11 +340,11 @@ const ecapFootprint = (refLabel: string) => (
     <silkscreencircle pcbX={0} pcbY={0} radius="2.5mm" layer="top" />
     <silkscreencircle pcbX={0} pcbY={0} radius="2.5mm" layer="bottom" />
     {/* 「+」= pin1 側 (ローカル -X)。大きく、両面に */}
-    <silkscreentext text="+" pcbX={-3.6} pcbY={0} fontSize={1.8} layer="top" />
-    <silkscreentext text="+" pcbX={-3.6} pcbY={0} fontSize={1.8} layer="bottom" />
-    {/* refdes = 反対側 (pin2/- 側)。両面に */}
-    <silkscreentext text={refLabel} pcbX={4.2} pcbY={0} fontSize={1.3} layer="top" />
-    <silkscreentext text={refLabel} pcbX={4.2} pcbY={0} fontSize={1.3} layer="bottom" />
+    <silkscreentext text="+" pcbX={-3.6} pcbY={0} fontSize={2.1} layer="top" />
+    <silkscreentext text="+" pcbX={-3.6} pcbY={0} fontSize={2.1} layer="bottom" />
+    {/* refdes = 反対側 (pin2/- 側)。両面に。表面のみ末尾空白 (理由は上のコメント) */}
+    <silkscreentext text={`${refLabel} `} pcbX={4.2} pcbY={0} fontSize={1.5} layer="top" />
+    <silkscreentext text={refLabel} pcbX={4.2} pcbY={0} fontSize={1.5} layer="bottom" />
   </footprint>
 )
 
@@ -387,9 +396,9 @@ const EurorackPowerHeader = (props: ChipProps<typeof idcPinLabels>) => (
         {/* シュラウド付きボックスヘッダの外形 20.3 x 8.9mm */}
         <silkscreenrect pcbX={0} pcbY={0} width="20.3mm" height="8.9mm" />
         {/* pin1 マーカーと極性表示 (赤ストライプ = -12V 側) */}
-        <silkscreentext text="1" pcbX={-6.8} pcbY={-1.27} fontSize={1.3} />
-        <silkscreentext text="-12V" pcbX={-5.08} pcbY={-6.2} fontSize={1.4} />
-        <silkscreentext text="+12V" pcbX={5.08} pcbY={-6.2} fontSize={1.4} />
+        <silkscreentext text="1" pcbX={-6.8} pcbY={-1.27} fontSize={1.6} />
+        <silkscreentext text="-12V" pcbX={-5.08} pcbY={-6.4} fontSize={1.8} />
+        <silkscreentext text="+12V" pcbX={5.08} pcbY={-6.4} fontSize={1.8} />
       </footprint>
     }
     schPinArrangement={{
@@ -417,22 +426,26 @@ export default () => (
     <net name="VCC_12V" />
     <net name="REG_VIN" />
 
-    {/* ===== 部品名シルク (ソケット実装する IC / ヘッダの識別用) ===== */}
-    <silkscreentext text="H11L1M" pcbX={-10} pcbY={26.3} fontSize={1.5} layer="top" />
-    <silkscreentext text="74HC04" pcbX={10} pcbY={17.8} fontSize={1.5} layer="top" />
-    <silkscreentext text="I2C EXT" pcbX={16} pcbY={-11.6} fontSize={1.4} layer="top" />
-    <silkscreentext text="3V3 SDA SCL GND" pcbX={16} pcbY={-16.2} fontSize={1.2} layer="top" />
+    {/* ===== 部品名シルク (ソケット実装する IC / ヘッダの識別用) =====
+        fontSize は KiCad 変換で 2/3 に縮む。実寸目標: 部品名 1.3mm、ピン名 1.0mm */}
+    <silkscreentext text="H11L1M" pcbX={-10} pcbY={26.3} fontSize={2.0} layer="top" />
+    {/* U5 の自動 refdes (床上げ後 1.0mm) と重ならないよう右に寄せる */}
+    <silkscreentext text="74HC04" pcbX={11.5} pcbY={17.8} fontSize={2.0} layer="top" />
+    {/* J4 の自動 refdes (床上げ後 1.0mm) が y=-11.46 に来るため、重ならない位置に置く */}
+    <silkscreentext text="I2C EXT" pcbX={16} pcbY={-9.6} fontSize={1.8} layer="top" />
+    <silkscreentext text="3V3 SDA SCL GND" pcbX={16} pcbY={-16.2} fontSize={1.5} layer="top" />
 
     {/* ===== 実装面の指示シルク (表面=パネル側、裏面=バスボード側) =====
         操作系・全回路は表面に実装。電源 IDC (J5) のみ裏面 (バスボード側) に実装する。
         詳細は docs/modules/basic-oscillator.md「部品の実装面（表面 / 裏面）」を参照。 */}
-    {/* グローバルな凡例は MIDI ジャック間の上端中央 (空きスペース) に置く。
-        下端右は Xiao の USB シルクと干渉するため避ける。 */}
-    <silkscreentext text="OSC v1.1" pcbX={0} pcbY={46} fontSize={1.4} layer="top" />
-    <silkscreentext text="PARTS=TOP" pcbX={0} pcbY={43.7} fontSize={1.2} layer="top" />
-    <silkscreentext text="J5,CAP=BOTTOM" pcbX={0} pcbY={41.4} fontSize={1.2} layer="top" />
+    {/* グローバルな凡例は MIDI ジャック間の上端 (空きスペース) に置く。
+        下端右は Xiao の USB シルクと干渉するため避ける。
+        J1 の縦書き MIDI IN ラベルが x=-5.8 に来るため、中心を x=+4.5 に寄せて回避 */}
+    <silkscreentext text="OSC v1.1" pcbX={4.5} pcbY={46} fontSize={2.1} layer="top" />
+    <silkscreentext text="PARTS=TOP" pcbX={4.5} pcbY={43.6} fontSize={1.8} layer="top" />
+    <silkscreentext text="J5,CAP=BOTTOM" pcbX={4.5} pcbY={41.3} fontSize={1.8} layer="top" />
     {/* J5 のすぐ近くにも裏面実装の注意を出す */}
-    <silkscreentext text="-> MOUNT ON BOTTOM" pcbX={-17.5} pcbY={24.5} fontSize={1.2} layer="top" />
+    <silkscreentext text="-> MOUNT ON BOTTOM" pcbX={-17.5} pcbY={24.5} fontSize={1.6} layer="top" />
 
     {/* ===== M3 マウント穴 (Eurorack 12HP 想定、四隅) ===== */}
     <hole diameter="3.2mm" pcbX={-26.5} pcbY={44} />
