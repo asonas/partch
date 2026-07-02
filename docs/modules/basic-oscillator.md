@@ -336,6 +336,34 @@ mise run schematic:build-kamon
 | パネル | なし | FR4 パネル (ジャック/ポット穴位置は v1 基板から採寸) |
 | Audio IN | なし | WM8960 または ADC 付きコーデックで対応 |
 
+## 製造版 v1.1 (v1 のシルク改訂、THT)
+
+回路図: `schematic/basic-oscillator-v1.1-pcb.circuit.tsx`
+Gerber: `schematic/fab/basic-oscillator/basic-oscillator-v1.1-pcb-gerbers.zip`
+
+v1 実機の組み立て調査で判明した問題を、**シルクのみ**改訂した版。**回路・配線・部品配置・外形 (59.5×95mm) は v1 と完全に同一**（`diff` で trace/net/board 行に変更ゼロを確認済み）。基板を再発注する場合はこの v1.1 を使う。
+
+### v1 実機で判明した問題と v1.1 での対処
+
+| v1 の問題 | v1.1 の対処 |
+|-----------|-------------|
+| シルク文字が小さく (0.9mm 前後)、届いた基板で潰れて読めなかった | 全シルクを底上げ。**最低 1.2mm、主要ラベル (ジャック名・部品名・USB) 1.5mm**。長い行 (`3V3 SDA SCL GND` 等) は配置で対応 |
+| 電解コン C7/C9/C11/C14/C15 に refdes も「+」も出ておらず、位置・極性が実機で不明だった | カスタム `ecapFootprint(refLabel)` を refdes 引数付きに変更し、**refdes と大きい「+」を表裏両面のシルクに描画**。5 個とも 10uF・有極性で互換 |
+| 電解コンの高さがパネルと干渉 | 電解コンは**裏面 (bottom) 実装**想定。裏面シルクにも「+」と refdes を出したので、裏から挿しても極性が読める。凡例に `J5,CAP=BOTTOM` を追記 |
+| PCM5102A (U4) の pin1 が分かりにくい | pin1 に**シルクのドット**を追加し、`PCM5102A pin1` 文字も拡大 |
+
+### 極性・向きの早見 (v1.1 シルクに反映済み)
+
+- **電解コン (C7/C9/C11/C14/C15)**: 全て 10uF。「+」は全個体で **-Y (基板下端=USB/AUDIO OUT 側)** 向き。下の穴が +。裏面実装可 (穴が極性を決めるので面は不問)
+- **ダイオード D1/D2**: カソード帯は +Y (上=MIDI ジャック側)。D2 のカソードは C14 の + と同ノード (REG_VIN)
+- **DIP IC (U2 H11L1M / U3 74HC04)**: pin1 (切り欠き) は左上
+- **U4 PCM5102A キット**: pin1 は右上 (`PCM5102A pin1` シルク + ドット位置)
+- **U1 Xiao**: USB を基板下端へ
+
+### v1 との差異
+
+なし (シルクのみ)。BOM・実装手順・ブレッドボード再現は v1 と同じ。
+
 ## 製造版 v2 (SMT / JLCPCB PCBA、10HP)
 
 回路図: `schematic/basic-oscillator-v2-pcb.circuit.tsx`
