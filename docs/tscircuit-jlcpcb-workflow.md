@@ -24,13 +24,27 @@ KPY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/
 
 ## 発注前検証パイプライン
 
-**`schematic/scripts/verify_board.sh <module>.circuit.tsx` で以下の手順 1〜4 を一括実行できる**
-（JLCPCB 実基準の DRC まで。NG なら exit 1）。tscircuit を最新版で追従する運用のため、
+**`schematic/scripts/verify_board.sh <module>.circuit.tsx` で以下の手順を一括実行できる**
+（JLCPCB 実基準の DRC + 自動修正まで。NG なら exit 1）。tscircuit を最新版で追従する運用のため、
 **発注前と tscircuit バージョン更新後に必ず全対象基板でこのスクリプトを回す**こと。
 これが「更新でエクスポートが壊れていないか」の回帰ゲートを兼ねる。
 
-autorouter は**再生成のたびに結果が変わる**。発注に使う kicad_pcb を確定したら、
-必ずその同一ファイルに対して DRC → ガーバー生成まで一気通貫で行うこと。
+verify_board.sh は DRC 違反のうち機械的に安全に直せるものを**自動修正して収束までループ**する
+（`scripts/kicad_jlc_check.py fix`。全修正が衝突チェック付き）:
+
+- **違反ビアのドリル縮小**（0.2→0.15mm。銅形状不変・アニュラー増で安全側）
+- **ビア迂回 (via dodge)**: ビアに近すぎるトレースを反対側へ微小迂回（シフト量・区間長を
+  段階的に縮めて再試行）
+- **ビア移動 (via nudge)**: トレースが短く迂回できない場合、ビアを接続セグメントごと移動
+- **未使用パッド縮小**: 単一パッドネット（未使用ピンのダミーネット）のパッドを必要ぶん縮小
+- `--widen NET1,NET2,...` で電源ネットの一括太線化も試せるが**実験的**
+  （2026-07-05 時点では違反が収束しないケースが多い。太線が必要な基板は KiCad 手動対応）
+
+autorouter は**同一ソース・同一バージョンなら決定的**（同じ結果が再現する）。変わるのは
+tsx の変更時と tscircuit バージョン更新時で、そのたびに違反の場所も変わる。発注に使う
+kicad_pcb は verify_board.sh が出力した `.verify/<base>.kicad_pcb`（自動修正適用済み）で確定し、
+**ガーバーは必ずその同一ファイルから生成する**
+（`bash scripts/gerbers_via_kicad.sh .verify/<base>.kicad_pcb fab/<dir>/<base>-gerbers.zip`）。
 以下は手動で行う場合の各ステップ:
 
 ```bash
@@ -67,11 +81,12 @@ EOF
 最後に **https://jlcdfm.com の無料 DFM ツールに zip を通す**。工場 CAM と同一ルールで
 30 以上のチェックが走り、Danger 判定は発注監査でもそのまま落ちる。
 
-`scripts/gerbers_via_kicad.sh` は上記の手順 2・3 と内層プロットが未対応（2026-07-04 時点）。
-修正するまでは 4 層基板に使ってはいけない。2 層基板でも tscircuit のバージョンによっては
-手順 2 が必要になる（下記リグレッション）。
+`scripts/gerbers_via_kicad.sh` は 2026-07-05 に改修済み: `.kicad_pcb` を直接渡せる
+（検証済みボードからの生成 = 推奨）ほか、内層 In1.Cu/In2.Cu をボードに存在する場合のみ
+自動でプロット対象に加える。tsx を直接渡す旧動作も残っているが、その場合は未検証の
+再エクスポートになるため verify_board.sh を通した `.verify/*.kicad_pcb` を渡すこと。
 
-## tscircuit 側の既知の落とし穴（2026-07-04 検証）
+## tscircuit 側の既知の落とし穴（2026-07-04/05 検証）
 
 ### 1. autorouter は全トレースを 0.15mm で引く
 
@@ -113,32 +128,61 @@ print(j['GeneralSpecs']['LayerNumber'], [f['Path'] for f in j['FilesAttributes']
 サーマルビアを打っても、裏面ではベタからクリアランス分離され**ビア барrel 単体で浮く**
 （KiCad DRC の via_dangling で検出できる）。放熱させたい層に同ネットの銅箔を用意すること。
 
-### 5. autorouter のデフォルトビア（0.3mm 径 / 0.2mm ドリル）は 2 層基板では JLCPCB 能力未満
+### 5. minViaPadDiameter / minViaHoleDiameter は罠（router が考慮しない）
 
-JLCPCB の最小ビアは **2 層: ドリル 0.3mm / 径 0.4mm**、4 層以上: 0.15mm / 0.25mm。
-autorouter のデフォルト 0.3/0.2 は 4 層では通るが **2 層では監査落ち**する
-（cd-player-power の fab zip で実例確認、2026-07-05）。2 層基板では `<board>` に
-`minViaHoleDiameter="0.3mm" minViaPadDiameter="0.45mm"` を必ず指定する。
+autorouter は**ビアのパッド径を 0.3mm 前提で障害物計算する**。`minViaPadDiameter` を
+0.45mm 超に指定するとエクスポート時のパッドだけ大きくなり、既存パッドと 0.0〜0.08mm の
+近接ショートを生む（cd-player-power で実測、2026-07-05）。**ビア寸法プロップは指定せず
+デフォルト（径 0.3 / ドリル 0.2mm）のままにして、via hole-to-track 0.2mm 割れは
+verify_board.sh の自動修正（ドリル 0.15mm 縮小 / 迂回）に任せる**のが正解。
+なお当初「2 層の最小ビアはドリル 0.3/径 0.4mm」と記録したが誤りで、公式 capabilities
+（2026-07-05 確認）では**層数によらずドリル 0.15 / 径 0.25mm（推奨ドリル 0.2mm）**。
 
-### 6. autorouter は NPTH（取付穴・コネクタ穴）への接近を制御できない
+### 6. router のクリアランス設定（routingTolerances）は太線と両立しない
+
+`<board>` の `minTraceToPadEdgeClearance` / `minViaEdgeToPadEdgeClearance`
+（デフォルト 0.1mm）を 0.16mm に上げると via 余白違反が激減して自動修正が収束しやすくなる。
+ただし**太線（thickness 指定）に必要なチャネル幅も増えるため、電源トレースが 0.15mm に
+退避してしまう**副作用がある（cd-player-power で VBUS 主経路が痩せた）。密度と電流要件を
+見て選ぶ: 収束優先なら 0.16、太線優先ならデフォルト + 手動対応。
+
+### 7. ネット未接続のパッドを router は障害物として扱わない
+
+未使用ピン（USB-C の SBU 等）をどこにも繋がないと、**配線がそのパッドの真上を通って
+ショートする**（cd-player-power で実測）。未使用パッドは単一パッドのダミーネット
+（`<trace from=".J1 > .pin5" to="net.SBU1" />`）に接続して障害物化する。
+このダミーネットのパッドは verify_board.sh の自動修正が必要に応じて縮小できる。
+
+### 8. autorouter は NPTH（取付穴・コネクタ穴）への接近を制御できない
 
 powerbase-pd では USB-C のシェル穴に配線とビアが 0.115〜0.17mm まで接近し、JLCPCB の
-最小 0.2mm を割った。再生成のたびに発生箇所が変わるため、**エクスポートごとに DRC を回して
-hole_clearance / hole_to_hole を確認する**しかない。
+最小 0.2mm を割った。**穴の上に `<keepout shape="circle" radius="0.8mm" ...>` を置くと
+確実に回避できる**（cd-player-power で解消を確認）。タグ名は `<keepout>`
+（スキルドキュメントの `<pcbkeepout>` は 0.0.1923 では未登録で使えない）。
+
+### 9. `<tracehint>` は trace の子ではなくボード直下に置く
+
+`<trace>` の子に置くと「Port inference inside trace is not yet supported」で
+ビルドが落ちる（0.0.1923）。ボード直下に `for=".J1 > .pin8"` でポートを指定して置く。
+ただし効果は限定的で、cd-player-power の DP 取りこぼしはヒントでは直らず、
+ダミーネット化（上記 7）で解決した。
 
 ## KiCad DRC 違反 → JLCPCB 実基準の対応表
 
 KiCad デフォルトルールは JLCPCB より厳しい項目が多く、DRC エラー数をそのまま信じると
-過剰対応になる。JLCPCB 4 層（1oz）の実基準でフィルタする:
+過剰対応になる。**verify_board.sh はボードの設計ルール自体を JLCPCB 実基準に設定してから
+DRC を回すため、報告されるエラー = 本当に直すべきもの**になっている
+（値は `scripts/kicad_jlc_check.py` の `JLC` テーブルで管理）。実基準:
 
-| KiCad DRC 違反 | KiCad 既定 | JLCPCB 4層の実基準 | 判定 |
+| KiCad DRC 違反 | KiCad 既定 | JLCPCB 実基準 (2L / 4L+) | 判定 |
 |---|---|---|---|
-| clearance | 0.20mm | **0.09mm** | 0.09 以上なら製造可。無視してよい |
-| drill_out_of_range | 0.30mm | **0.15mm** | 0.2mm ドリルの autorouter ビアは問題なし |
-| via_diameter | 0.50mm | **0.25mm** | 0.3mm ビアは問題なし |
-| annular_width | 0.10mm | **0.05mm**（via 0.25/0.15 由来） | 0.05 なら通るが余裕ゼロ。jlcdfm で警告は出る |
+| clearance | 0.20mm | **0.10 / 0.09mm** | 基準以上なら製造可 |
+| track_width | - | **0.10 / 0.09mm** | 電流容量は別途幅レポートで判断 |
+| drill_out_of_range | 0.30mm | **0.15mm**（層数共通、推奨 0.2） | 0.2mm ドリルの autorouter ビアは問題なし |
+| via_diameter | 0.50mm | **0.25mm**（層数共通） | 0.3mm ビアは問題なし |
+| annular_width | 0.10mm | **0.05mm** | 0.05 なら通るが余裕ゼロ。jlcdfm で警告は出る |
 | copper_edge_clearance | 0.50mm | **0.2mm**（PCBA 基板は 0.3mm 推奨） | 0.3 未満だけ対処 |
-| hole_clearance / hole_to_hole | 0.25mm | **0.2mm** | **0.2 未満は実監査リスク。必ず対処** |
+| hole_clearance / hole_to_hole | 0.25mm | **0.2mm**（via/NPTH。PTH-配線は 0.28） | **0.2 未満は実監査リスク。必ず対処** |
 | via_dangling | - | -（電気的問題なし） | 設計意図の確認（サーマルビア受け銅箔） |
 | isolated_copper | - | 問題なし | ゾーン refill 後に消えることが多い |
 | text_height / text_thickness | 0.8mm / 0.08mm | 推奨 1mm / 0.15mm | 小さすぎると印刷が潰れるだけ。任意 |
@@ -167,12 +211,16 @@ EOF
 出典は jlcpcb.com/capabilities/{pcb,pcb-assembly}-capabilities と help 記事。
 発注時に最新の表を再確認すること。
 
-### PCB（4 層 / 1oz 外層）
+### PCB（1oz 外層。2026-07-05 に公式ページで再確認）
 
-- 最小トレース/スペース 0.09/0.09mm、2oz は 0.15/0.15mm
-- 最小ビア: ドリル 0.15mm / 径 0.25mm。ビア穴間 0.2mm、部品パッド穴間 0.45mm
+- 最小トレース/スペース: **1-2 層 0.10/0.10mm**、多層 0.09/0.09mm（2oz は 0.15/0.15）
+- 最小ビア: **ドリル 0.15mm / 径 0.25mm（層数によらず共通。推奨ドリル 0.2mm、
+  径はドリル +0.1mm 以上）**。ビア穴間 0.2mm、部品パッド穴間 0.45mm
+- 穴-銅箔: **via 穴-配線 0.2mm / NPTH-配線 0.2mm / PTH-配線 0.28mm（推奨 0.35）**。
+  SMD パッド間（異ネット）0.15mm
 - アニュラーリング: 推奨 0.20mm、絶対最小 0.15mm
-- 銅箔-基板端: 0.2mm 以上（**PCBA 付きは 0.3mm 超推奨**。分割ルーティング公差 ±0.2mm のため）
+- 銅箔-基板端: 0.2mm 以上（**PCBA 付きは 0.3mm 超推奨**。分割ルーティング公差 ±0.2mm のため）。
+  V-cut 端は 0.4mm
 - 内層ビア-銅箔クリアランス 0.2mm
 
 ### PCBA: Economic vs Standard

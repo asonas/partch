@@ -33,3 +33,7 @@ yarn-error.log*
 
 # tsci export の中間 kicad_pcb (再生成可能。fab 一式は fab/ 配下の zip が正)
 *.kicad_pcb
+
+# Python キャッシュと node_modules シンボリックリンク (worktree 用)
+__pycache__/
+node_modules
