@@ -242,6 +242,63 @@ USB VBUS 5V
 - Partch 本体 (Ruby/mruby on RP2040) とは別系統のガジェット。Eurorack ではなく
   スタンドアロン小型筐体
 
+## 発注前 TODO（2026-07-04 レビュー結果）
+
+tscircuit エクスポート → KiCad DRC + JLCPCB 能力照合によるレビュー
+（手順は `docs/tscircuit-jlcpcb-workflow.md`）。配置は健全（部品間パッドギャップ 0.5mm 未満なし、
+基板端違反なし）だが、**回路と配線の両方に発注ブロッカーが残っており、現状の autoroute 出力
+では発注できない**。`docs/modules/usb-audio-interface-handoff.md` の TODO 1-11 も全て未解決。
+
+### ブロッカー（回路）
+
+- [ ] **負電源レール VOP_NEG が生成されていない**（handoff TODO(LM27762)）。LM27762 の負側
+      （OUT_NEG / フライングキャップ / EN_NEG）が未結線のまま、オペアンプ U12/U13/U15 の
+      V_NEG が VOP_NEG に繋がっている。今回の DRC でも VOP_NEG はコンシューマ間を結ぶ
+      29 セグメントのみで電源源なし。**このままでは全アナログ段が動作しない**
+- [ ] **AK5554 の AVDD フィルタ未実装**: 仕様書は「5V_FILT をフェライト/LC でフィルタして供給」
+      とするが、tsx では V5F（USB バス 5V のロードスイッチ出力）直結でフェライトが存在しない
+- [ ] **BOM 未確定部品が多数**: supplierPartNumbers 無し = PCBA 不可。対象: L4/L5/L6
+      （buck インダクタ、代表値のみ）、Css、C4o/C5o/C6o、C9p、R4t/R5t/R6t、R7set/R7ilim/
+      R8set/R8ilim、R9fb1、Rpll、Rmo1/Rmo2 等。**SW1 は 0402 チップの
+      プレースホルダで実部品ですらない**（実タクトスイッチへ置換要）
+- [ ] handoff の TODO(PORTMAP)（XMOS ポート割当の sw_usb_audio 整合）、TODO(AFE)（反転側
+      AINxN 未結線）、TODO(OUT)（LPF 定数）、TODO(DAC WS)、TODO(PW)、TODO(SEQ)、
+      TODO(buck passives)、TODO(XO)、TODO(JACK_FP) を解決する
+
+### ブロッカー（配線・製造）
+
+- [ ] **マウントホールが 1 個もない**: tsx に `<hole>` が存在せず、ジャック MJ-352W-O は
+      L 型 PCB マウント（パネルナット用ブッシングなし）のため、**基板を筐体に固定する手段が
+      皆無**。四隅 M3 穴の追加（+ 筐体設計との整合）が必要
+- [ ] **GND/電源プレーンが皆無**: copperpour 未定義で、GND は 0.15mm 幅 540 セグメントの
+      数珠つなぎ。オーディオ基板として成立しない。`<copperpour layer="inner1">`（GND）+
+      必要なら inner2（電源）を追加する（v3 の知見: autorouter はプレーンへ自動でビアを
+      落とさないが、最終フィルとしては機能する）
+- [ ] **In2 の GND 配線が基板端に 0.0mm**（18.8mm / 23.4mm の 2 区間が Edge.Cuts に接触)。
+      JLCPCB 銅-基板端 0.2mm 未満で監査落ち
+- [ ] KiCad DRC で JLC 実基準未満の hole_clearance が **117 件**（ビア-配線 0.15〜0.2mm、
+      全層に分布）、未配線 2 件（U11 pad42 の V3V3 到達漏れ含む）
+- [ ] 電源系トレースがほぼ 0.15mm（V5F の大半、VDAC3V3/VCLK/VOP_POS/VOP_NEG 全区間)。
+      バスパワー約 0.5A 級なので最低でも V5F 幹線は太くする
+- [ ] 上記より、**この密度では tscircuit autorouter 出力は使わず、KiCad 手配線を前提にする**
+      （handoff の見込みどおり）。または下記のモジュール分割を検討
+
+### アーキテクチャ検討（モジュール分割案、2026-07-04 ユーザー提案）
+
+複雑な一枚基板をやめ、機能ブロックを 2.54mm ピッチ DIP の小型モジュールに分割して
+キャリア基板に実装する案。各モジュールは単純になり tscircuit autorouter だけで完結できる。
+**設計方針の詳細と分割構成は `docs/dip-module-architecture.md` を参照。**
+
+- 分割候補: (1) XU316 コアモジュール（XMOS + 0.9V buck + QSPI + USB-C を同居させ、
+  **USB 480Mbps HS 差動ペアをモジュール外に出さない**）、(2) ADC フロントエンド
+  （AK5554 + opamp）、(3) DAC 出力（ES9038 + opamp）、(4) 電源（buck×3 + LDO×2 + ±電源）
+- JLCPCB 制約: 郵票孔（castellated）は Standard PCBA 限定（Economic 不可）。
+  **2.54mm ピンヘッダ DIP なら Economic PCBA + ヘッダ手はんだで安価**
+- 懸念: I2S/MCLK がヘッダ経由になる（数十 MHz なので短ければ可）。クロックは
+  シリーズ抵抗をモジュール側に置く。GND ピンを信号に隣接させてリターンを確保する
+- 現状でも MCLK は U10 出力 1 本で XU316/AK5554/ES9038 の 3 負荷に直結（シリーズ抵抗・
+  バッファなし）なので、分割の有無に関わらずクロック分配の設計は必要
+
 ## 参考
 
 - XU316-1024-QF60B データシート: https://www.xmos.com/documentation/XM-014429-PC/html/rst/XU316-1024-QF60B.html

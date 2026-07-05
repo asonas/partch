@@ -186,6 +186,42 @@ PCBA 非実装で BOM/CPL から除外 (秋月等のリード電解 100µF を�
 - PD 対応 AC 電源アダプタ (65W、20V/3.25A 以上)
 - USB-C ケーブル (5A/100W 対応 E-Marker 付き推奨)
 
+## 発注前 TODO（2026-07-04 レビュー結果）
+
+KiCad DRC + JLCPCB 能力照合による発注前レビューで見つかった要対応項目。
+検証手順は `docs/tscircuit-jlcpcb-workflow.md` を参照。
+
+### ブロッカー（未対応のまま発注してはいけない）
+
+- [ ] **電源トレース幅**: autorouter が全配線を 0.15mm で引いており、VBUS（約1.65A）・
+      各出力レール（1A）・PH スイッチングループが許容 約0.3A の細さ。`gen_powerbase.py` で
+      電源ネット（VBUS / *_RAW / V12P / V12N / V5P / GND）の trace に `width`（0.8mm 以上目安）を
+      指定して再生成。autorouter が width を尊重しない場合は KiCad 手修正に切り替え
+- [ ] **fab の gerbers.zip 再生成**: 現行 zip（2026-06-17）は内層 In1/In2 の配線
+      216 セグメントが欠落（gbrjob 4 層宣言なのに銅箔 L1/L4 のみ）。このまま発注すると断線基板
+- [ ] **`gerbers_via_kicad.sh` 修正**: (1) ビア layers 正規化ステップ追加（tscircuit
+      0.0.1923 の standalone via エクスポートは KiCad 9 が読めない）、(2) ゾーン refill、
+      (3) `-l` に In1.Cu/In2.Cu 追加 + zip glob に .g2/.g3 追加
+- [ ] **C1015 フェライト置換**: A_FB/B_FB/C_FB の GZ2012D101TF は定格 800mA でレール 1A に
+      対して不足（2026-06-27 レビュー指摘、未反映）。1.5〜2A 定格・低 DCR の電力用
+      フェライト（1206/1210）へ変更
+- [ ] **J1 NPTH 近傍のクリアランス**: USB-C シェル穴に VIN_RAW のビア・配線、In2 の GND 配線が
+      0.115〜0.17mm まで接近（JLCPCB 最小 0.2mm）。autoroute は再生成ごとに変わるため、
+      最終エクスポートに対して DRC で hole_clearance / hole_to_hole < 0.2mm が無いことを確認
+
+### 推奨（発注は可能だが直したい）
+
+- [ ] USB_DP が J1 pad8-pad10 間で未配線（autorouter 取りこぼし）。PD 動作には影響しないが
+      QC/BC1.2 フォールバックがケーブル向き依存になる
+- [ ] TVS を SMAJ24A（クランプ 38.9V > TPS5430 絶対最大 36V）から SMAJ22A（約35.5V）へ
+- [ ] C_U（-12V）のサーマルビア 4 個が dangling — 裏面は GND ベタから分離され C_RAW の
+      受け銅箔が無く放熱効果ほぼゼロ。裏面に C_RAW アイランドを設けるか、割り切りを明文化
+- [ ] F1（PTC）パッドが基板端から 0.30mm（PCBA 推奨 >0.3mm ぎりぎり）。0.5mm 内側へ
+- [ ] CE0H の 6.3mm 径電解本体が J2 ボックスヘッダ本体とほぼ接触（計算上 0.05mm 干渉）。
+      1mm 上へ移動
+- [ ] D1 サイドビュー LED の発光面が基板端から 1.6mm 奥。パネル覗き穴への光量を考えると端へ
+- [ ] シルク文字高 0.67mm（JLCPCB 推奨 1mm）。印刷潰れの可能性
+
 ## 検証状況
 
 - [x] tscircuit `tsci check placement` パス (エラー 0) — メイン / バスボード
