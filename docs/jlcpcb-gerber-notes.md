@@ -73,6 +73,12 @@ tscircuit → KiCad 変換でデータが欠落・歪曲していないことを
 | v2 | `fab/basic-oscillator/basic-oscillator-v2-pcb.circuit-gerbers.zip` |
 | powerbase-pd | `fab/powerbase-pd/powerbase-pd-pcb-gerbers.zip` |
 
+> **2026-07-04 追記:** その後の調査で `gerbers_via_kicad.sh` に 2 つの問題が見つかった。
+> (1) 4 層基板の内層 In1.Cu/In2.Cu をプロットしていない（autorouter は内層に配線する）、
+> (2) tscircuit 0.0.1923 以降は standalone `<via>` のエクスポートが KiCad 9 で読めず
+> 前段の正規化が必要。発注前検証の全手順は `docs/tscircuit-jlcpcb-workflow.md` を参照。
+> 上表の powerbase-pd の zip は内層欠落のため使用禁止（要再生成）。
+
 ## 教訓
 
 - ベンダーの不透明なツール（JLCPCB CAM）相手に、自前生成物の非標準出力をブラインドで

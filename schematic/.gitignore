@@ -27,3 +27,9 @@ yarn-error.log*
 
 # tscircuit cache
 .tscircuit/
+
+# 検証パイプラインの中間生成物 (scripts/verify_board.sh)
+.verify/
+
+# tsci export の中間 kicad_pcb (再生成可能。fab 一式は fab/ 配下の zip が正)
+*.kicad_pcb

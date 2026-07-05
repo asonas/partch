@@ -60,3 +60,11 @@ bash scripts/gerbers_via_kicad.sh <module>.circuit.tsx fab/<...>/<module>-gerber
 （素の RS-274X）+ drill で、JLCPCB が確実に受け付ける標準ガーバーを出す。要 KiCad 9。
 
 詳細な原因分析と検証結果は `docs/jlcpcb-gerber-notes.md` を参照。
+
+## 発注前検証ワークフロー ★重要
+
+**発注前に必ず `docs/tscircuit-jlcpcb-workflow.md` の検証パイプラインを通すこと。**
+tscircuit エクスポート → ビア layers 正規化 → ゾーン refill → KiCad DRC →
+JLCPCB 実基準フィルタ → 内層込みガーバー → jlcdfm.com の順。同ドキュメントに
+tscircuit の既知の落とし穴（電源トレース 0.15mm 問題、standalone via の KiCad
+読み込み不能リグレッション、4層時の内層配線）と JLCPCB 能力値スナップショットがある。
