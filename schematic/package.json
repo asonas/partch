@@ -19,11 +19,11 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
-    "tscircuit": "^0.0.1875",
+    "tscircuit": "^0.0.1923",
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "@tscircuit/cli": "^0.1.1489",
-    "circuit-json": "^0.0.433"
+    "@tscircuit/cli": "^0.1.1533",
+    "circuit-json": "^0.0.438"
   }
 }
