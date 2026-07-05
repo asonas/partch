@@ -67,7 +67,16 @@ const ElecPad = ({ name, cap, vmax, x, y, sx, sy }: any) => (
 )
 
 export default () => (
-  <board width="70mm" height="50mm" layers={2} autorouter="auto">
+  /* JLCPCB 2層基準 (trace/space 0.10 / via hole-to-track 0.2mm) を満たすための router 設定:
+     - minTraceWidth 0.15mm: 最小トレース幅 0.10mm に対しマージン確保
+     - minTraceToPadEdgeClearance / minViaEdgeToPadEdgeClearance 0.16mm:
+       router デフォルト 0.1mm だと via (パッド0.3/ドリル0.2) の穴縁-配線距離が
+       0.15〜0.19mm となり JLCPCB の 0.2mm を割る。0.16mm なら 0.16+0.05=0.21mm。
+     - ビア寸法は router デフォルト (0.3/0.2) のまま。minViaPadDiameter を 0.45mm 以上に
+       すると router は 0.3mm 前提で障害物計算するため既存パッドと近接ショートする (実測)。
+       残った hole-to-track 割れは verify_board.sh の後処理 (ドリル 0.15mm 縮小) で救う。
+     詳細: docs/tscircuit-jlcpcb-workflow.md */
+  <board width="70mm" height="50mm" layers={2} autorouter="auto" minTraceWidth="0.15mm" minTraceToPadEdgeClearance="0.16mm" minViaEdgeToPadEdgeClearance="0.16mm">
     <net name="VIN_RAW" />
     <net name="VBUS" />
     <net name="GND" />
@@ -81,11 +90,17 @@ export default () => (
     <net name="USB_DM" />
     <net name="DRV_DP" />
     <net name="DRV_DM" />
+    <net name="SBU1" />
+    <net name="SBU2" />
 
     {/* ===== 入力: USB-C (PD ソース / モバイルバッテリ接続) ===== */}
     <TYPE_C_31_M_12 name="J1" pcbX={-31} pcbY={12} pcbRotation={-90} schX={-52} schY={0} />
-    <trace from=".J1 > .pin15" to="net.VIN_RAW" thickness="1.2mm" />
-    <trace from=".J1 > .pin16" to="net.VIN_RAW" thickness="1.2mm" />
+    {/* J1 シェル穴 (NPTH φ0.75) の周囲に配線が入り込まないようキープアウト。
+        JLCPCB の NPTH-to-track 0.2mm を autorouter が守れないため (検証で 0.11-0.16mm を再現) */}
+    <keepout shape="circle" radius="0.8mm" pcbX={-30.09} pcbY={14.9} />
+    <keepout shape="circle" radius="0.8mm" pcbX={-30.09} pcbY={9.1} />
+    <trace from=".J1 > .pin15" to="net.VIN_RAW" thickness="0.8mm" />
+    <trace from=".J1 > .pin16" to="net.VIN_RAW" thickness="0.8mm" />
     <trace from=".J1 > .pin13" to="net.GND" />
     <trace from=".J1 > .pin14" to="net.GND" />
     <trace from=".J1 > .pin1" to="net.GND" />
@@ -96,6 +111,10 @@ export default () => (
     <trace from=".J1 > .pin12" to="net.USB_CC2" />
     <trace from=".J1 > .pin8" to="net.USB_DP" />
     <trace from=".J1 > .pin10" to="net.USB_DP" />
+    {/* SBU パッド (pin5/pin11) は未使用だがダミーネットに繋いで router の障害物にする。
+        netless パッドは router が障害物として扱わず、配線が直上を通ってショートする (実測) */}
+    <trace from=".J1 > .pin5" to="net.SBU1" />
+    <trace from=".J1 > .pin11" to="net.SBU2" />
     <trace from=".J1 > .pin9" to="net.USB_DM" />
     <trace from=".J1 > .pin7" to="net.USB_DM" />
 
@@ -204,8 +223,11 @@ export default () => (
     <capacitor name="Co2" capacitance="22uF" footprint="1206" supplierPartNumbers={{ jlcpcb: ["C12891"] }} pcbX={23} pcbY={21} schX={15} schY={-3} />
     <trace from=".Co2 > .pin1" to="net.V5_RAW" thickness="0.8mm" />
     <trace from=".Co2 > .pin2" to="net.GND" />
-    {/* フェライトビーズ: V5_RAW → V5 (ポストフィルタ) */}
-    <chip name="FB1" footprint="0805" pinLabels={{ pin1: "a", pin2: "b" }} supplierPartNumbers={{ jlcpcb: ["C1015"] }} pcbX={25} pcbY={9} schX={19} schY={0} />
+    {/* フェライトビーズ: V5_RAW → V5 (ポストフィルタ)。V5 レール全負荷 (Pi 0.6A + ドライブ
+        読取 ~1A / スピンアップ 1.5A ≒ ピーク 2.2A) が直列に通るため電力用ビーズを使う。
+        BLM31PG121SN1L (1206): 120Ω@100MHz, 定格 3.5A@85°C, DCR 20mΩ max。
+        旧 C1015 (GZ2012D101TF 0805, 800mA/150mΩ) は定格不足 = 飽和 + ~0.3V 降下のため置換 (2026-07-05)。 */}
+    <chip name="FB1" footprint="1206" pinLabels={{ pin1: "a", pin2: "b" }} supplierPartNumbers={{ jlcpcb: ["C85841"] }} pcbX={25} pcbY={9} schX={19} schY={0} />
     <trace from=".FB1 > .a" to="net.V5_RAW" thickness="1.2mm" />
     <trace from=".FB1 > .b" to="net.V5" thickness="1.2mm" />
     <capacitor name="Cf" capacitance="10uF" footprint="0805" supplierPartNumbers={{ jlcpcb: ["C15850"] }} pcbX={30} pcbY={12} schX={23} schY={0} />

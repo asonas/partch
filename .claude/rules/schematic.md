@@ -49,15 +49,17 @@
 ガーバー出力ライブラリ（`circuit-json-to-gerber 0.0.50`）は非標準な構造を出力し、
 JLCPCB の CAM が取り込めず監査に失敗する（2026-06 に v1 基板で3回連続失敗）。
 
-必ず **KiCad 経由**で生成する:
+必ず **KiCad 経由**で生成する。さらに、ガーバーは **verify_board.sh で検証した同一の
+kicad_pcb から作る**（tsx を渡し直すと別ルートで再エクスポートされ検証が無効になる）:
 
 ```bash
 cd schematic
-bash scripts/gerbers_via_kicad.sh <module>.circuit.tsx fab/<...>/<module>-gerbers.zip
+bash scripts/verify_board.sh <module>.circuit.tsx        # 検証 + 自動修正 (DRC クリーンまで)
+bash scripts/gerbers_via_kicad.sh .verify/<module>.kicad_pcb fab/<...>/<module>-gerbers.zip
 ```
 
-このスクリプトは `tsci export -f kicad_pcb` → `kicad-cli pcb export gerbers --no-x2`
-（素の RS-274X）+ drill で、JLCPCB が確実に受け付ける標準ガーバーを出す。要 KiCad 9。
+gerbers_via_kicad.sh は `kicad-cli pcb export gerbers --no-x2`（素の RS-274X）+ drill で、
+JLCPCB が確実に受け付ける標準ガーバーを出す。内層は存在する場合のみ自動で含める。要 KiCad 9。
 
 詳細な原因分析と検証結果は `docs/jlcpcb-gerber-notes.md` を参照。
 
