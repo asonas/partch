@@ -84,8 +84,12 @@ tscircuit の autorouter には実証済みの限界がある。
 
 ## 段階的な進め方
 
-1. **v3 を自作モジュール 0 枚で組む**: Pico 2 + Daisy Seed + 自作キャリア（8HP）。
+1. **v3 を自作モジュール 0 枚で組む**: Pico 2 + Daisy Seed + 自作キャリア。
    キャリアを tscircuit で設計し、autorouter 1x + 既存検証パイプラインで発注する
+   → **設計完了（2026-07-06）**: `schematic/basic-oscillator-v3-carrier-pcb.circuit.tsx`。
+   Pico 2（51×21mm）+ Daisy Seed（51×18mm）の横並びが 8HP の基板幅上限（約 39.3mm）に
+   収まらないため **10HP に変更**。狙いどおり autorouter 1x で配線が完走し、KiCad DRC も
+   JLCPCB 基準でエラー 0 / 未結線 0。仕様は `docs/modules/basic-oscillator-v3-carrier.md`
 2. 動作確認後、フォーム・コスト・入手性の必要が出た時点で M-CTL / M-DSP を自作モジュール化する
 3. usb-audio は **M-XU316 単体の autoroute 可否を先に検証**してから全体構成を確定する
 4. モジュールのピン配置規約が 2 例（v3 / usb-audio）で固まったら本ドキュメントに確定版を記載する
