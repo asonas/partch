@@ -265,7 +265,7 @@ Create `schematic/contracts/basic-oscillator-v4-panel-interface.json`:
 ```json
 {
   "connector": "2x12-2.54mm",
-  "orientation": "odd-return-even-signal",
+  "orientation": "odd-ground-even-signal",
   "pins": [
     { "pin": 1, "net": "AGND", "role": "ground-reference", "pairedWith": 2 },
     { "pin": 2, "net": "POT1", "role": "analog-signal", "pairedWith": 1 },
