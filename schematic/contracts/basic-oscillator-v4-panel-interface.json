@@ -1,0 +1,30 @@
+{
+  "connector": "2x12-2.54mm",
+  "orientation": "odd-ground-even-signal",
+  "pins": [
+    { "pin": 1, "net": "AGND", "role": "ground-reference", "pairedWith": 2 },
+    { "pin": 2, "net": "POT1", "role": "analog-signal", "pairedWith": 1 },
+    { "pin": 3, "net": "AGND", "role": "ground-reference", "pairedWith": 4 },
+    { "pin": 4, "net": "POT2", "role": "analog-signal", "pairedWith": 3 },
+    { "pin": 5, "net": "AGND", "role": "ground-reference", "pairedWith": 6 },
+    { "pin": 6, "net": "POT3", "role": "analog-signal", "pairedWith": 5 },
+    { "pin": 7, "net": "AGND", "role": "ground-reference", "pairedWith": 8 },
+    { "pin": 8, "net": "POT4", "role": "analog-signal", "pairedWith": 7 },
+    { "pin": 9, "net": "AGND", "role": "ground-reference", "pairedWith": 10 },
+    { "pin": 10, "net": "V3V3A", "role": "analog-power", "pairedWith": 9 },
+    { "pin": 11, "net": "DGND", "role": "ground-guard", "pairedWith": 12 },
+    { "pin": 12, "net": "MIDI_IN_TIP", "role": "midi-input", "pairedWith": 11 },
+    { "pin": 13, "net": "DGND", "role": "ground-guard", "pairedWith": 14 },
+    { "pin": 14, "net": "MIDI_IN_RING", "role": "midi-input", "pairedWith": 13 },
+    { "pin": 15, "net": "DGND", "role": "ground-reference", "pairedWith": 16 },
+    { "pin": 16, "net": "MIDI_THRU_TIP", "role": "midi-output", "pairedWith": 15 },
+    { "pin": 17, "net": "DGND", "role": "ground-reference", "pairedWith": 18 },
+    { "pin": 18, "net": "MIDI_THRU_RING", "role": "midi-output", "pairedWith": 17 },
+    { "pin": 19, "net": "AGND", "role": "ground-reference", "pairedWith": 20 },
+    { "pin": 20, "net": "AUDIO_OUT_L", "role": "audio-output", "pairedWith": 19 },
+    { "pin": 21, "net": "AGND", "role": "ground-reference", "pairedWith": 22 },
+    { "pin": 22, "net": "AUDIO_OUT_R", "role": "audio-output", "pairedWith": 21 },
+    { "pin": 23, "net": "DGND", "role": "ground-reference", "pairedWith": 24 },
+    { "pin": 24, "net": "STATUS_LED", "role": "digital-output", "pairedWith": 23 }
+  ]
+}

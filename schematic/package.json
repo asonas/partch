@@ -15,7 +15,8 @@
     "snapshot": "tsci snapshot",
     "snapshot:update": "tsci snapshot --update",
     "start": "tsci dev",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:v4-interface": "node scripts/check-v4-panel-interface-contract.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
