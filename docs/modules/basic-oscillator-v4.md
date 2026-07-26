@@ -287,6 +287,7 @@ Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分�
 - USB-CからSeed3の外部USBへ接続できることを確認する
 - MIDI INの絶縁とUART波形を確認する
 - MIDI THRUの極性と電流を確認する
+- 電源投入済みでSeed3を未起動またはfirmwareを停止し、規定MIDI入力に対するhardware THRU出力を確認する
 - 音声出力のDCオフセットとレベルを確認する
 
 ### Gate 3：THT操作基板
