@@ -27,8 +27,9 @@ const expectedSeed3Pins = new Map([
   [23, "A1, D16"],
   [24, "A2, D17"],
   [25, "A3, D18"],
-  [36, "USB_HS_D-"],
-  [37, "USB_HS_D+"],
+  [36, "D29"],
+  [37, "D30"],
+  [38, "+3V3D"],
   [39, "VIN"],
   [40, "GND"],
 ])
@@ -60,6 +61,7 @@ const expectedSignals = new Map([
   [22, "AUDIO_OUT_R"],
   [24, "STATUS_LED"],
 ])
+const allowedGroundRoles = new Set(["ground-reference", "ground-guard"])
 
 for (const [pin, net] of expectedSignals) {
   assert.equal(pins[pin - 1].net, net, `pin ${pin}`)
@@ -69,7 +71,7 @@ for (let pin = 1; pin <= 24; pin += 2) {
   const groundPin = pins[pin - 1]
   const signalPin = pins[pin]
 
-  assert.match(groundPin.role, /^ground-/, `pin ${pin}`)
+  assert.ok(allowedGroundRoles.has(groundPin.role), `pin ${pin}`)
   assert.equal(signalPin.pairedWith, pin, `pin ${pin + 1}`)
   assert.equal(groundPin.pairedWith, pin + 1, `pin ${pin}`)
 }
