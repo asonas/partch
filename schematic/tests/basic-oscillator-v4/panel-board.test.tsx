@@ -10,6 +10,7 @@ type SourceChip = AnyCircuitElement & {
   ftype: "simple_chip"
   name: string
   source_component_id: string
+  manufacturer_part_number?: string
 }
 
 type SourceTraceElement = AnyCircuitElement & {
@@ -46,6 +47,10 @@ type PcbComponentOutsideBoardErrorElement = AnyCircuitElement & {
 
 type PcbFootprintOverlapErrorElement = AnyCircuitElement & {
   type: "pcb_footprint_overlap_error"
+}
+
+type SourceTraceNotConnectedErrorElement = AnyCircuitElement & {
+  type: "source_trace_not_connected_error"
 }
 
 function sourceChipComponents(
@@ -107,6 +112,15 @@ function footprintOverlapErrors(
   )
 }
 
+function sourceTraceNotConnectedErrors(
+  circuitJson: AnyCircuitElement[],
+): SourceTraceNotConnectedErrorElement[] {
+  return circuitJson.filter(
+    (element): element is SourceTraceNotConnectedErrorElement =>
+      element.type === "source_trace_not_connected_error",
+  )
+}
+
 function componentNames(
   circuitJson: Awaited<ReturnType<typeof renderCircuit>>,
   pattern: RegExp,
@@ -156,6 +170,20 @@ describe("Basic Oscillator v4 panel board", () => {
     ])
   })
 
+  test("uses the v3-approved RK09D117000B potentiometer", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const potentiometerPartNumbers = sourceChipComponents(circuitJson)
+      .filter((component) => /^VR[1-4]$/.test(component.name))
+      .map((component) => component.manufacturer_part_number)
+
+    expect(potentiometerPartNumbers).toEqual([
+      "RK09D117000B",
+      "RK09D117000B",
+      "RK09D117000B",
+      "RK09D117000B",
+    ])
+  })
+
   test("routes every panel interface signal to its THT endpoint", async () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
     const traceDisplays = sourceTraceElements(circuitJson).map(
@@ -200,6 +228,12 @@ describe("Basic Oscillator v4 panel board", () => {
         ".J_MIDI_IN > .S to .J_PANEL_female > .DGND",
       ]),
     )
+  })
+
+  test("has no unresolved source trace port selectors", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+
+    expect(sourceTraceNotConnectedErrors(circuitJson)).toHaveLength(0)
   })
 
   test("keeps mounting, silkscreen, and functional placement bands on the panel", async () => {

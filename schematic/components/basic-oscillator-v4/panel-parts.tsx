@@ -15,7 +15,7 @@ export function PotRK09(props: PotRK09Props): ReactElement {
   return (
     <chip
       {...props}
-      manufacturerPartNumber="RK09D1130C1B"
+      manufacturerPartNumber="RK09D117000B"
       pinLabels={potPinLabels}
       footprint={
         <footprint>
