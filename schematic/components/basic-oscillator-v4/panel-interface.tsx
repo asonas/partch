@@ -25,27 +25,40 @@ export type PanelInterfaceConnectorProps = ChipProps &
     gender: "male" | "female"
   }
 
-const footprint = (
-  <footprint>
-    {PANEL_INTERFACE_PINS.map(({ pin }) => {
-      const row = Math.floor((pin - 1) / 2)
-      const column = (pin - 1) % 2
-      return (
+const connectorPitch = Number.parseFloat(
+  contract.connector.split("-").at(-1)!,
+)
+
+type PanelInterfaceBoard =
+  (typeof contract.physicalMapping.boards)[keyof typeof contract.physicalMapping.boards]
+
+function createFootprint(board: PanelInterfaceBoard): ReactElement {
+  const rowCount = Math.max(...board.pads.map(({ row }) => row))
+  const columnCount = Math.max(...board.pads.map(({ column }) => column))
+
+  return (
+    <footprint>
+      {board.pads.map(({ pad, logicalPin, row, column }) => (
         <platedhole
           // @ts-ignore tscircuit's custom JSX types omit React's key prop.
-          key={pin}
+          key={pad}
           shape="circle"
           holeDiameter="1mm"
           outerDiameter="1.7mm"
-          pcbX={(column - 0.5) * 2.54}
-          pcbY={13.97 - row * 2.54}
-          portHints={[`pin${pin}`]}
+          pcbX={(column - (columnCount + 1) / 2) * connectorPitch}
+          pcbY={((rowCount - 1) / 2 - (row - 1)) * connectorPitch}
+          portHints={[`pin${logicalPin}`]}
         />
-      )
-    })}
-    <silkscreentext text="{NAME}" pcbX={0} pcbY={-16} fontSize={1} />
-  </footprint>
-)
+      ))}
+      <silkscreentext text="{NAME}" pcbX={0} pcbY={-16} fontSize={1} />
+    </footprint>
+  )
+}
+
+const footprintsByGender = {
+  female: createFootprint(contract.physicalMapping.boards.tht),
+  male: createFootprint(contract.physicalMapping.boards.smd),
+} as const
 
 export function PanelInterfaceConnector({
   gender,
@@ -57,7 +70,7 @@ export function PanelInterfaceConnector({
       {...props}
       name={`${name}_${gender}`}
       pinLabels={pinLabels}
-      footprint={footprint}
+      footprint={footprintsByGender[gender]}
     />
   )
 }
