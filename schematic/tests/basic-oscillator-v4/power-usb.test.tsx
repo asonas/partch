@@ -7,7 +7,10 @@ import {
   RackPowerBlock,
   SeedVinOring,
 } from "../../components/basic-oscillator-v4/power-input"
-import { UsbDevicePort } from "../../components/basic-oscillator-v4/usb-device-port"
+import {
+  USB_DEVICE_DATA_OUTPUTS,
+  UsbDevicePort,
+} from "../../components/basic-oscillator-v4/usb-device-port"
 import { renderCircuit } from "./render-circuit"
 
 type SourceComponentElement = AnyCircuitElement & {
@@ -37,12 +40,14 @@ type SourceNetElement = AnyCircuitElement & {
 
 type SourcePortElement = AnyCircuitElement & {
   type: "source_port"
+  name: string
   source_component_id: string
   source_port_id: string
 }
 
 type PcbComponentElement = AnyCircuitElement & {
   type: "pcb_component"
+  do_not_place?: boolean
   layer: string
   pcb_component_id: string
   source_component_id: string
@@ -57,6 +62,26 @@ type PcbCopperPourElement = AnyCircuitElement & {
   type: "pcb_copper_pour"
   layer: string
   source_net_id: string
+}
+
+type PcbTraceElement = AnyCircuitElement & {
+  type: "pcb_trace"
+  source_trace_id: string
+  trace_length?: number
+  route: Array<
+    | {
+        route_type: "wire"
+        layer: string
+      }
+    | {
+        route_type: "via"
+        from_layer: string
+        to_layer: string
+      }
+    | {
+        route_type: "through_pad"
+      }
+  >
 }
 
 function components(
@@ -77,20 +102,29 @@ function traceNames(circuitJson: AnyCircuitElement[]): string[] {
     .map(({ display_name: displayName }) => displayName ?? "")
 }
 
-function hasConductivePath(
+type ConductivePinPair = {
+  componentName: string
+  fromPin: string
+  toPin: string
+  bidirectional?: boolean
+}
+
+function hasPowerPath(
   circuitJson: AnyCircuitElement[],
   startNetName: string,
   endNetName: string,
-  conductiveComponentNames: readonly string[],
+  conductivePinPairs: readonly ConductivePinPair[],
 ): boolean {
   const adjacency = new Map<string, Set<string>>()
-  const connect = (left: string, right: string) => {
+  const connect = (left: string, right: string, bidirectional = true) => {
     const leftNeighbors = adjacency.get(left) ?? new Set<string>()
-    const rightNeighbors = adjacency.get(right) ?? new Set<string>()
     leftNeighbors.add(right)
-    rightNeighbors.add(left)
     adjacency.set(left, leftNeighbors)
-    adjacency.set(right, rightNeighbors)
+    if (bidirectional) {
+      const rightNeighbors = adjacency.get(right) ?? new Set<string>()
+      rightNeighbors.add(left)
+      adjacency.set(right, rightNeighbors)
+    }
   }
   const nets = circuitJson.filter(
     (element): element is SourceNetElement => element.type === "source_net",
@@ -112,21 +146,30 @@ function hasConductivePath(
     }
   }
 
-  const componentIdByName = new Map(
-    components(circuitJson).map((component) => [
-      component.name,
-      component.source_component_id,
-    ]),
+  const componentByName = new Map(
+    components(circuitJson).map((component) => [component.name, component]),
   )
-  for (const componentName of conductiveComponentNames) {
-    const componentId = componentIdByName.get(componentName)
-    const componentPorts = ports
-      .filter(({ source_component_id: sourceComponentId }) =>
-        sourceComponentId === componentId)
-      .map(({ source_port_id: sourcePortId }) => sourcePortId)
+  for (const {
+    componentName,
+    fromPin,
+    toPin,
+    bidirectional = false,
+  } of conductivePinPairs) {
+    const componentId =
+      componentByName.get(componentName)?.source_component_id
+    const componentPorts = ports.filter(
+      ({ source_component_id: sourceComponentId }) =>
+        sourceComponentId === componentId,
+    )
+    const fromPort = componentPorts.find(({ name }) => name === fromPin)
+    const toPort = componentPorts.find(({ name }) => name === toPin)
 
-    for (const port of componentPorts.slice(1)) {
-      connect(componentPorts[0], port)
+    if (fromPort && toPort) {
+      connect(
+        fromPort.source_port_id,
+        toPort.source_port_id,
+        bidirectional,
+      )
     }
   }
 
@@ -274,6 +317,16 @@ describe("Basic Oscillator v4 USB device port", () => {
       sourceComponents.find(({ name }) => name === "R_USB_SHIELD_DNP")
         ?.resistance,
     ).toBe(0)
+    const shieldDnpSourceComponentId = sourceComponents.find(
+      ({ name }) => name === "R_USB_SHIELD_DNP",
+    )?.source_component_id
+    expect(
+      circuitJson.find(
+        (element): element is PcbComponentElement =>
+          element.type === "pcb_component" &&
+          element.source_component_id === shieldDnpSourceComponentId,
+      )?.do_not_place,
+    ).toBeTrue()
     expect(traces).toEqual(
       expect.arrayContaining([
         ".J_USB > .A6 to net.USB_D_P_CONN",
@@ -281,11 +334,9 @@ describe("Basic Oscillator v4 USB device port", () => {
         ".J_USB > .A7 to net.USB_D_N_CONN",
         ".J_USB > .B7 to net.USB_D_N_CONN",
         ".U_USB_ESD > .pin1 to net.USB_D_P_CONN",
-        ".U_USB_ESD > .pin6 to .R_USB_DP > .pin1",
-        ".R_USB_DP > .pin2 to net.USB_D_P",
+        "USB_MAIN_P_ESD_TO_SERIES",
         ".U_USB_ESD > .pin3 to net.USB_D_N_CONN",
-        ".U_USB_ESD > .pin4 to .R_USB_DN > .pin1",
-        ".R_USB_DN > .pin2 to net.USB_D_N",
+        "USB_MAIN_N_ESD_TO_SERIES",
         ".J_USB > .A5 to .R_USB_CC1 > .pin1",
         ".J_USB > .B5 to .R_USB_CC2 > .pin1",
         ".R_USB_CC1 > .pin2 to net.DGND",
@@ -328,35 +379,87 @@ describe("Basic Oscillator v4 USB device port", () => {
       ),
     ).toHaveLength(2)
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
         "USB_VBUS",
         "USB_5V",
-        ["U_USB_LOAD"],
+        [
+          {
+            componentName: "U_USB_LOAD",
+            fromPin: "VIN",
+            toPin: "VOUT",
+          },
+        ],
       ),
     ).toBeTrue()
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
         "RACK_5V",
         "SEED_VIN",
-        ["D_SEED_RACK"],
+        [
+          {
+            componentName: "D_SEED_RACK",
+            fromPin: "pin1",
+            toPin: "pin2",
+          },
+        ],
       ),
     ).toBeTrue()
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
         "USB_5V",
         "SEED_VIN",
-        ["D_SEED_USB"],
+        [
+          {
+            componentName: "D_SEED_USB",
+            fromPin: "pin1",
+            toPin: "pin2",
+          },
+        ],
       ),
     ).toBeTrue()
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
         "USB_VBUS",
         "RACK_5V",
-        ["U_USB_LOAD"],
+        [
+          {
+            componentName: "U_USB_LOAD",
+            fromPin: "VIN",
+            toPin: "VOUT",
+          },
+        ],
+      ),
+    ).toBeFalse()
+    expect(
+      hasPowerPath(
+        circuitJson,
+        "DGND",
+        "USB_5V",
+        [
+          {
+            componentName: "U_USB_LOAD",
+            fromPin: "VIN",
+            toPin: "VOUT",
+          },
+        ],
+      ),
+    ).toBeFalse()
+    expect(
+      hasPowerPath(
+        circuitJson,
+        "SEED_VIN",
+        "RACK_5V",
+        [
+          {
+            componentName: "D_SEED_RACK",
+            fromPin: "pin1",
+            toPin: "pin2",
+          },
+        ],
       ),
     ).toBeFalse()
   })
@@ -367,6 +470,16 @@ describe("Basic Oscillator v4 power and USB integration", () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
     const traces = traceNames(circuitJson)
 
+    expect(USB_DEVICE_DATA_OUTPUTS).toEqual({
+      positive: {
+        netName: "USB_D_P",
+        selector: ".R_USB_DP > .pin2",
+      },
+      negative: {
+        netName: "USB_D_N",
+        selector: ".R_USB_DN > .pin2",
+      },
+    })
     expect(traces).toEqual(
       expect.arrayContaining([
         ".J_POWER > .P12V_A to net.P12V",
@@ -374,8 +487,10 @@ describe("Basic Oscillator v4 power and USB integration", () => {
         ".J_POWER > .M12V_A to net.M12V",
         ".J_POWER > .M12V_B to net.M12V",
         ".J_SEED3 > .VIN to net.SEED_VIN",
-        ".J_SEED3 > .D29 to net.USB_D_N",
-        ".J_SEED3 > .D30 to net.USB_D_P",
+        "USB_MAIN_N_PROBE_TO_SEED",
+        "USB_MAIN_P_PROBE_TO_SEED",
+        "USB_MAIN_P_SERIES_TO_PROBE",
+        "USB_MAIN_N_SERIES_TO_PROBE",
       ]),
     )
     expect(
@@ -384,26 +499,50 @@ describe("Basic Oscillator v4 power and USB integration", () => {
       ),
     ).toBeFalse()
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
         "P12V",
         "P12V_PROTECTED",
-        ["D_RACK_P12_PROTECT"],
+        [
+          {
+            componentName: "D_RACK_P12_PROTECT",
+            fromPin: "pin1",
+            toPin: "pin2",
+          },
+        ],
       ),
     ).toBeTrue()
     expect(
-      hasConductivePath(circuitJson, "P12V", "P12V_PROTECTED", []),
+      hasPowerPath(circuitJson, "P12V_PROTECTED", "P12V", [
+        {
+          componentName: "D_RACK_P12_PROTECT",
+          fromPin: "pin1",
+          toPin: "pin2",
+        },
+      ]),
     ).toBeFalse()
     expect(
-      hasConductivePath(
+      hasPowerPath(
         circuitJson,
-        "M12V",
         "M12V_PROTECTED",
-        ["D_RACK_M12_PROTECT"],
+        "M12V",
+        [
+          {
+            componentName: "D_RACK_M12_PROTECT",
+            fromPin: "pin1",
+            toPin: "pin2",
+          },
+        ],
       ),
     ).toBeTrue()
     expect(
-      hasConductivePath(circuitJson, "M12V", "M12V_PROTECTED", []),
+      hasPowerPath(circuitJson, "M12V", "M12V_PROTECTED", [
+        {
+          componentName: "D_RACK_M12_PROTECT",
+          fromPin: "pin1",
+          toPin: "pin2",
+        },
+      ]),
     ).toBeFalse()
   }, 20_000)
 
@@ -462,5 +601,64 @@ describe("Basic Oscillator v4 power and USB integration", () => {
           sourceNameById.get(sourceComponentId)),
     ).toEqual([])
     expect(groundPlanes.map(({ layer }) => layer)).toContain("inner1")
+  }, 20_000)
+
+  test("routes the post-ESD USB differential pair as a short matched L1 pair", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+    const sourceTraces = circuitJson.filter(
+      (element): element is SourceTraceElement =>
+        element.type === "source_trace",
+    )
+    const pcbTraces = circuitJson.filter(
+      (element): element is PcbTraceElement => element.type === "pcb_trace",
+    )
+    const displayNameBySourceTraceId = new Map(
+      sourceTraces.map(
+        ({
+          source_trace_id: sourceTraceId,
+          display_name: displayName,
+        }) => [sourceTraceId, displayName ?? ""],
+      ),
+    )
+    const pairRoutes = (polarity: "P" | "N") =>
+      pcbTraces.filter(({ source_trace_id: sourceTraceId }) =>
+        displayNameBySourceTraceId
+          .get(sourceTraceId)
+          ?.startsWith(`USB_MAIN_${polarity}_`),
+      )
+    const positiveRoutes = pairRoutes("P")
+    const negativeRoutes = pairRoutes("N")
+
+    expect(positiveRoutes).toHaveLength(3)
+    expect(negativeRoutes).toHaveLength(3)
+
+    for (const route of [...positiveRoutes, ...negativeRoutes]) {
+      const wireLayers = route.route
+        .filter(
+          (point): point is Extract<
+            PcbTraceElement["route"][number],
+            { route_type: "wire" }
+          > => point.route_type === "wire",
+        )
+        .map(({ layer }) => layer)
+      const vias = route.route.filter(
+        (point) => point.route_type === "via",
+      )
+
+      expect(wireLayers.every((layer) => layer === "top")).toBeTrue()
+      expect(vias).toHaveLength(0)
+    }
+
+    const pairLength = (routes: PcbTraceElement[]) =>
+      routes.reduce((sum, route) => sum + (route.trace_length ?? 0), 0)
+    const positiveLength = pairLength(positiveRoutes)
+    const negativeLength = pairLength(negativeRoutes)
+
+    expect(positiveLength).toBeLessThan(75)
+    expect(negativeLength).toBeLessThan(75)
+    expect(Math.abs(positiveLength - negativeLength)).toBeLessThanOrEqual(0.25)
+    expect(
+      circuitJson.filter(({ type }) => type.endsWith("_error")),
+    ).toHaveLength(0)
   }, 20_000)
 })

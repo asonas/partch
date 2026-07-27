@@ -6,11 +6,14 @@ import {
   RackPowerBlock,
   SeedVinOring,
 } from "./components/basic-oscillator-v4/power-input"
-import { UsbDevicePort } from "./components/basic-oscillator-v4/usb-device-port"
+import {
+  USB_DEVICE_DATA_OUTPUTS,
+  UsbDevicePort,
+} from "./components/basic-oscillator-v4/usb-device-port"
 
 type TestPointProps = {
   name: string
-  net: string
+  net?: string
   pcbX: number
   pcbY: number
 }
@@ -26,7 +29,7 @@ const TestPoint = ({ name, net, pcbX, pcbY }: TestPointProps): ReactElement => (
       pcbY={pcbY}
       layer="top"
     />
-    <trace from={`.${name} > .pin1`} to={`net.${net}`} />
+    {net ? <trace from={`.${name} > .pin1`} to={`net.${net}`} /> : null}
   </>
 )
 
@@ -56,8 +59,8 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <net name="AUDIO_OUT_L" />
       <net name="AUDIO_OUT_R" />
       <net name="STATUS_LED" />
-      <net name="USB_D_P" />
-      <net name="USB_D_N" />
+      <net name={USB_DEVICE_DATA_OUTPUTS.positive.netName} />
+      <net name={USB_DEVICE_DATA_OUTPUTS.negative.netName} />
       <net name="USB_D_P_CONN" />
       <net name="USB_D_N_CONN" />
       <net name="USB_SHIELD" />
@@ -96,24 +99,54 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
 
       <RackPowerBlock pcbX={0} pcbY={36} />
       <UsbDevicePort pcbX={0} pcbY={-40} />
-      <SeedVinOring pcbX={0} pcbY={22} />
+      <SeedVinOring pcbX={8} pcbY={22} />
 
       <trace from=".J_SEED3 > .VIN" to="net.SEED_VIN" />
-      <trace from=".J_SEED3 > .D29" to="net.USB_D_N" />
-      <trace from=".J_SEED3 > .D30" to="net.USB_D_P" />
+      <trace
+        displayName="USB_MAIN_N_PROBE_TO_SEED"
+        from=".TP_USB_D_N > .pin1"
+        to=".J_SEED3 > .D29"
+        pcbPath={[{ x: -0.85, y: 3.97 }]}
+      />
+      <trace
+        displayName="USB_MAIN_P_PROBE_TO_SEED"
+        from=".TP_USB_D_P > .pin1"
+        to=".J_SEED3 > .D30"
+        pcbPath={[{ x: 0.65, y: 6.51 }]}
+      />
+      <trace
+        displayName="USB_MAIN_P_SERIES_TO_PROBE"
+        from={USB_DEVICE_DATA_OUTPUTS.positive.selector}
+        to=".TP_USB_D_P > .pin1"
+        pcbPath={[
+          { x: 0.825, y: -3 },
+          { x: 9, y: -5 },
+          { x: 10.65, y: -6 },
+          { x: 9, y: -7 },
+        ]}
+      />
+      <trace
+        displayName="USB_MAIN_N_SERIES_TO_PROBE"
+        from={USB_DEVICE_DATA_OUTPUTS.negative.selector}
+        to=".TP_USB_D_N > .pin1"
+        pcbPath={[
+          { x: 0.825, y: 3 },
+          { x: -11.8, y: 5 },
+        ]}
+      />
       <trace from=".J_SEED3 > .DGND" to="net.DGND" />
 
       <TestPoint name="TP_DGND" net="DGND" pcbX={-16} pcbY={50} />
       <TestPoint name="TP_AGND" net="AGND" pcbX={-16} pcbY={46} />
       <TestPoint name="TP_RACK_5V" net="RACK_5V" pcbX={-16} pcbY={42} />
-      <TestPoint name="TP_USB_5V" net="USB_5V" pcbX={-16} pcbY={38} />
-      <TestPoint name="TP_SEED_VIN" net="SEED_VIN" pcbX={-16} pcbY={34} />
+      <TestPoint name="TP_USB_5V" net="USB_5V" pcbX={10} pcbY={20} />
+      <TestPoint name="TP_SEED_VIN" net="SEED_VIN" pcbX={10} pcbY={24} />
       <TestPoint name="TP_V3V3A" net="V3V3A" pcbX={-16} pcbY={30} />
       <TestPoint name="TP_MIDI_RX" net="MIDI_RX" pcbX={-16} pcbY={26} />
       <TestPoint name="TP_AUDIO_L" net="AUDIO_OUT_L" pcbX={-16} pcbY={22} />
       <TestPoint name="TP_AUDIO_R" net="AUDIO_OUT_R" pcbX={-16} pcbY={18} />
-      <TestPoint name="TP_USB_D_P" net="USB_D_P" pcbX={-16} pcbY={14} />
-      <TestPoint name="TP_USB_D_N" net="USB_D_N" pcbX={-16} pcbY={10} />
+      <TestPoint name="TP_USB_D_P" pcbX={-11.15} pcbY={18} />
+      <TestPoint name="TP_USB_D_N" pcbX={-9.65} pcbY={18} />
 
       <copperpour connectsTo="net.DGND" layer="inner1" clearance="0.2mm" />
     </board>

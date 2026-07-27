@@ -11,6 +11,17 @@ const PARTS = {
   r0: { jlcpcb: ["C21189"] },
 }
 
+export const USB_DEVICE_DATA_OUTPUTS = {
+  positive: {
+    netName: "USB_D_P",
+    selector: ".R_USB_DP > .pin2",
+  },
+  negative: {
+    netName: "USB_D_N",
+    selector: ".R_USB_DN > .pin2",
+  },
+} as const
+
 export type UsbDevicePortProps = {
   pcbX: number
   pcbY: number
@@ -113,6 +124,7 @@ export function UsbDevicePort({
         layer="top"
         pcbX={-2}
         pcbY={5}
+        pcbRotation={180}
         schX={2}
         schY={2}
       />
@@ -127,10 +139,18 @@ export function UsbDevicePort({
         schX={2}
         schY={-2}
       />
-      <trace from=".U_USB_ESD > .pin6" to=".R_USB_DP > .pin1" />
-      <trace from=".R_USB_DP > .pin2" to="net.USB_D_P" />
-      <trace from=".U_USB_ESD > .pin4" to=".R_USB_DN > .pin1" />
-      <trace from=".R_USB_DN > .pin2" to="net.USB_D_N" />
+      <trace
+        displayName="USB_MAIN_P_ESD_TO_SERIES"
+        from=".U_USB_ESD > .pin6"
+        to=".R_USB_DP > .pin1"
+        pcbStraightLine
+      />
+      <trace
+        displayName="USB_MAIN_N_ESD_TO_SERIES"
+        from=".U_USB_ESD > .pin4"
+        to=".R_USB_DN > .pin1"
+        pcbStraightLine
+      />
 
       <capacitor
         name="C_USB_SHIELD"
@@ -139,8 +159,8 @@ export function UsbDevicePort({
         footprint="1206"
         supplierPartNumbers={PARTS.c1n1kv}
         layer="top"
-        pcbX={-6}
-        pcbY={5}
+        pcbX={-14}
+        pcbY={-3}
         schX={-2}
         schY={-7}
       />
@@ -152,9 +172,10 @@ export function UsbDevicePort({
         name="R_USB_SHIELD_DNP"
         resistance="0"
         footprint="0603"
+        doNotPlace
         layer="top"
-        pcbX={-6}
-        pcbY={2}
+        pcbX={-14}
+        pcbY={-6}
         schX={-2}
         schY={-10}
       />
