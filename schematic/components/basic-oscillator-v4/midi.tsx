@@ -44,12 +44,15 @@ export function MidiInAndHardwareThru({
         schX={-6}
         schY={-1}
       />
+      {/* Horizontal, in the pocket between the MIDI_IN_TIP (y=-14.8) and
+          MIDI_IN_RING (y=-17.33) buried lanes so neither lane's surfacing
+          via can land on a diode pad. */}
       <A_1N4148WS
         name="D_MIDI_IN_REVERSE"
         layer="top"
-        pcbX={2}
-        pcbY={-8.5}
-        pcbRotation={90}
+        pcbX={1.2}
+        pcbY={-8.07}
+        pcbRotation={0}
         schX={-3}
         schY={-3}
       />
@@ -106,8 +109,8 @@ export function MidiInAndHardwareThru({
           footprint="0805"
           supplierPartNumbers={PASSIVE_PARTS.r130_0805}
           layer="top"
-          pcbX={9.25 + (index - 1) * 3.5}
-          pcbY={18}
+          pcbX={15.8 + ((index - 1) % 2) * 3.6}
+          pcbY={21 + Math.floor((index - 1) / 2) * 3.5}
           pcbRotation={90}
           schX={18}
           schY={4 + index}
@@ -168,22 +171,6 @@ export function MidiInAndHardwareThru({
         displayName=".U_MIDI_THRU > .VCC to .R_MIDI_THRU_SOURCE_1 > .pin1"
         from=".U_MIDI_THRU > .VCC"
         to=".R_MIDI_THRU_SOURCE_1 > .pin1"
-        pcbPath={[
-          {
-            x: -5,
-            y: 2.6,
-            via: true,
-            fromLayer: "top",
-            toLayer: "bottom",
-          },
-          {
-            x: 17,
-            y: 5,
-            via: true,
-            fromLayer: "bottom",
-            toLayer: "top",
-          },
-        ]}
       />
       <trace
         displayName=".U_MIDI_OPTO > .GND to .U_MIDI_THRU > .GND"
@@ -198,22 +185,6 @@ export function MidiInAndHardwareThru({
         displayName=".U_MIDI_THRU > .GND to .C_MIDI_THRU_DECOUPLE > .pin2"
         from=".U_MIDI_THRU > .GND"
         to=".C_MIDI_THRU_DECOUPLE > .pin2"
-        pcbPath={[
-          {
-            x: -1.5,
-            y: 3.7,
-            via: true,
-            fromLayer: "top",
-            toLayer: "bottom",
-          },
-          {
-            x: -6,
-            y: -3.8,
-            via: true,
-            fromLayer: "bottom",
-            toLayer: "top",
-          },
-        ]}
       />
       <trace
         from=".C_MIDI_OPTO_DECOUPLE > .pin1"
@@ -258,17 +229,32 @@ export function MidiInAndHardwareThru({
         from=".R_MIDI_THRU_SOURCE_1 > .pin2"
         to="net.MIDI_THRU_RING"
       />
-      <trace from=".R_MIDI_THRU_SOURCE_2 > .pin1" to="net.V3V3D" />
+      {/* The 3.3V feed is daisy-chained with direct traces instead of a
+          net: net-backed groups get an extra autorouted bridge across the
+          isolation gap that keeps colliding with the fixed USB corridor. */}
+      <trace
+        displayName=".R_MIDI_THRU_SOURCE_1 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1"
+        from=".R_MIDI_THRU_SOURCE_1 > .pin1"
+        to=".R_MIDI_THRU_SOURCE_2 > .pin1"
+      />
       <trace
         from=".R_MIDI_THRU_SOURCE_2 > .pin2"
         to="net.MIDI_THRU_RING"
       />
-      <trace from=".R_MIDI_THRU_SOURCE_3 > .pin1" to="net.V3V3D" />
+      <trace
+        displayName=".R_MIDI_THRU_SOURCE_3 > .pin1 to .R_MIDI_THRU_SOURCE_1 > .pin1"
+        from=".R_MIDI_THRU_SOURCE_3 > .pin1"
+        to=".R_MIDI_THRU_SOURCE_1 > .pin1"
+      />
       <trace
         from=".R_MIDI_THRU_SOURCE_3 > .pin2"
         to="net.MIDI_THRU_RING"
       />
-      <trace from=".R_MIDI_THRU_SOURCE_4 > .pin1" to="net.V3V3D" />
+      <trace
+        displayName=".R_MIDI_THRU_SOURCE_4 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1"
+        from=".R_MIDI_THRU_SOURCE_4 > .pin1"
+        to=".R_MIDI_THRU_SOURCE_2 > .pin1"
+      />
       <trace
         from=".R_MIDI_THRU_SOURCE_4 > .pin2"
         to="net.MIDI_THRU_RING"

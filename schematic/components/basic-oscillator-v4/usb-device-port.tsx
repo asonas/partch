@@ -126,8 +126,8 @@ export function UsbDevicePort({
         from=".R_USB_CC2 > .pin2"
         to=".U_USB_ESD > .GND"
         pcbPath={[
-          { x: -1.2, y: 0.2, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: -4.6, y: 0.2, via: true, fromLayer: "bottom", toLayer: "top" },
+          { x: 3.2, y: -2.2, via: true, fromLayer: "top", toLayer: "bottom" },
+          { x: 1.4, y: -2.2, via: true, fromLayer: "bottom", toLayer: "top" },
         ]}
       />
       <trace
@@ -184,8 +184,8 @@ export function UsbDevicePort({
         footprint="1206"
         supplierPartNumbers={PARTS.c1n1kv}
         layer="top"
-        pcbX={-14}
-        pcbY={-3}
+        pcbX={9}
+        pcbY={-6}
         schX={-2}
         schY={-7}
       />
@@ -199,8 +199,8 @@ export function UsbDevicePort({
         footprint="0603"
         doNotPlace
         layer="top"
-        pcbX={-14}
-        pcbY={-6}
+        pcbX={9}
+        pcbY={-9}
         schX={-2}
         schY={-10}
       />
@@ -210,7 +210,7 @@ export function UsbDevicePort({
       <TPS22918DBVR
         name="U_USB_LOAD"
         layer="top"
-        pcbX={10}
+        pcbX={18}
         pcbY={-5}
         schX={-4}
         schY={-14}
@@ -226,8 +226,8 @@ export function UsbDevicePort({
         footprint="0805"
         supplierPartNumbers={PARTS.c10u}
         layer="top"
-        pcbX={7}
-        pcbY={-10}
+        pcbX={15}
+        pcbY={-8}
         schX={-8}
         schY={-17}
       />
@@ -240,7 +240,7 @@ export function UsbDevicePort({
         footprint="0603"
         supplierPartNumbers={PARTS.c10n}
         layer="top"
-        pcbX={13}
+        pcbX={21}
         pcbY={-2}
         schX={0}
         schY={-17}
@@ -254,7 +254,7 @@ export function UsbDevicePort({
         footprint="0805"
         supplierPartNumbers={PARTS.c10u}
         layer="top"
-        pcbX={13}
+        pcbX={21}
         pcbY={-8}
         schX={4}
         schY={-14}

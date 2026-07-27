@@ -415,11 +415,14 @@ describe("Basic Oscillator v4 hardware MIDI thru", () => {
           ".J_PANEL_male > .MIDI_THRU_RING to net.MIDI_THRU_RING",
         ]),
       )
+      const sourceSupplyTraceByIndex: Record<number, string> = {
+        1: ".J_SEED3 > .V3V3D to .R_MIDI_THRU_SOURCE_1 > .pin1",
+        2: ".R_MIDI_THRU_SOURCE_1 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1",
+        3: ".R_MIDI_THRU_SOURCE_3 > .pin1 to .R_MIDI_THRU_SOURCE_1 > .pin1",
+        4: ".R_MIDI_THRU_SOURCE_4 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1",
+      }
       for (const index of [1, 2, 3, 4]) {
-        const sourceTrace =
-          index === 1
-            ? ".J_SEED3 > .V3V3D to .R_MIDI_THRU_SOURCE_1 > .pin1"
-            : `.R_MIDI_THRU_SOURCE_${index} > .pin1 to net.V3V3D`
+        const sourceTrace = sourceSupplyTraceByIndex[index]!
         expect(names).toEqual(
           expect.arrayContaining([
             sourceTrace,
@@ -508,7 +511,7 @@ describe("Basic Oscillator v4 MIDI layout", () => {
 
       expect(componentNames).toContain("TP_MIDI_RX")
       expect(traces).toContain(
-        ".TP_MIDI_RX > .pin1 to .U_MIDI_OPTO > .VO",
+        ".TP_MIDI_RX > .pin1 to .R_MIDI_RX_PULLUP > .pin1",
       )
       expect(silkscreenTexts).toContain("MIDI ISOLATION")
 

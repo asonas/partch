@@ -99,8 +99,37 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <trace from=".J_POWER > .DGND_F" to="net.DGND" />
 
       <RackPowerBlock pcbX={0} pcbY={36} />
-      <UsbDevicePort pcbX={0} pcbY={-40} />
+      <UsbDevicePort pcbX={-8} pcbY={-40} />
       <SeedVinOring pcbX={8} pcbY={22} />
+
+      {/* USB differential pair: declared before the MIDI block so its fixed
+          straight top-layer corridor is routed first and the autorouted MIDI
+          traces dodge it (via layer changes) instead of overlapping it. */}
+      <TestPoint name="TP_USB_D_P" pcbX={-10.825} pcbY={18} />
+      <TestPoint name="TP_USB_D_N" pcbX={-5.9} pcbY={18} />
+      <trace
+        displayName="USB_MAIN_P_SERIES_TO_PROBE"
+        from={USB_DEVICE_DATA_OUTPUTS.positive.selector}
+        to=".TP_USB_D_P > .pin1"
+        pcbStraightLine
+      />
+      <trace
+        displayName="USB_MAIN_N_SERIES_TO_PROBE"
+        from={USB_DEVICE_DATA_OUTPUTS.negative.selector}
+        to=".TP_USB_D_N > .pin1"
+        pcbStraightLine
+      />
+      <trace
+        displayName="USB_MAIN_P_PROBE_TO_SEED"
+        from=".TP_USB_D_P > .pin1"
+        to=".J_SEED3 > .D30"
+      />
+      <trace
+        displayName="USB_MAIN_N_PROBE_TO_SEED"
+        from=".TP_USB_D_N > .pin1"
+        to=".J_SEED3 > .D29"
+      />
+
       <MidiInAndHardwareThru pcbX={-14.3} pcbY={-8} />
 
       <trace from=".J_SEED3 > .VIN" to="net.SEED_VIN" />
@@ -108,11 +137,6 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
         displayName=".J_SEED3 > .V3V3D to .R_MIDI_THRU_SOURCE_1 > .pin1"
         from=".J_SEED3 > .V3V3D"
         to=".R_MIDI_THRU_SOURCE_1 > .pin1"
-      />
-      <trace
-        displayName=".R_MIDI_THRU_SOURCE_1 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1"
-        from=".R_MIDI_THRU_SOURCE_1 > .pin1"
-        to=".R_MIDI_THRU_SOURCE_2 > .pin1"
       />
       <trace
         displayName=".J_PANEL_male > .MIDI_IN_TIP to .U_MIDI_OPTO > .CAT"
@@ -165,52 +189,14 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
         to="net.MIDI_THRU_RING"
       />
       <trace
-        displayName=".TP_MIDI_RX > .pin1 to .U_MIDI_OPTO > .VO"
+        displayName=".TP_MIDI_RX > .pin1 to .R_MIDI_RX_PULLUP > .pin1"
         from=".TP_MIDI_RX > .pin1"
-        to=".U_MIDI_OPTO > .VO"
-        pcbPath={[
-          { x: -2, y: -2 },
-          { x: -2, y: -26 },
-          { x: 3.5, y: -26 },
-          { x: 3.5, y: -29.62 },
-        ]}
+        to=".R_MIDI_RX_PULLUP > .pin1"
       />
       <trace
         displayName=".J_SEED3 > .USART1_RX to .U_MIDI_THRU > .1A"
         from=".J_SEED3 > .USART1_RX"
         to=".U_MIDI_THRU > .1A"
-      />
-      <trace
-        displayName="USB_MAIN_N_PROBE_TO_SEED"
-        from=".TP_USB_D_N > .pin1"
-        to=".J_SEED3 > .D29"
-        pcbPath={[{ x: -0.85, y: 3.97 }]}
-      />
-      <trace
-        displayName="USB_MAIN_P_PROBE_TO_SEED"
-        from=".TP_USB_D_P > .pin1"
-        to=".J_SEED3 > .D30"
-        pcbPath={[{ x: 0.65, y: 6.51 }]}
-      />
-      <trace
-        displayName="USB_MAIN_P_SERIES_TO_PROBE"
-        from={USB_DEVICE_DATA_OUTPUTS.positive.selector}
-        to=".TP_USB_D_P > .pin1"
-        pcbPath={[
-          { x: 0.825, y: -3 },
-          { x: 9, y: -5 },
-          { x: 10.65, y: -6 },
-          { x: 9, y: -7 },
-        ]}
-      />
-      <trace
-        displayName="USB_MAIN_N_SERIES_TO_PROBE"
-        from={USB_DEVICE_DATA_OUTPUTS.negative.selector}
-        to=".TP_USB_D_N > .pin1"
-        pcbPath={[
-          { x: 0.825, y: 3 },
-          { x: -11.8, y: 5 },
-        ]}
       />
       <trace from=".J_SEED3 > .DGND" to="net.DGND" />
 
@@ -223,8 +209,6 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <TestPoint name="TP_MIDI_RX" pcbX={-16} pcbY={26} />
       <TestPoint name="TP_AUDIO_L" net="AUDIO_OUT_L" pcbX={-16} pcbY={22} />
       <TestPoint name="TP_AUDIO_R" net="AUDIO_OUT_R" pcbX={-16} pcbY={18} />
-      <TestPoint name="TP_USB_D_P" pcbX={-11.15} pcbY={18} />
-      <TestPoint name="TP_USB_D_N" pcbX={-9.65} pcbY={18} />
 
       <silkscreenline
         x1={-19}

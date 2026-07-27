@@ -47,7 +47,7 @@ type PcbSmtPadElement = AnyCircuitElement & {
   pcb_component_id: string
 }
 
-const INTERFACE_BOARD_RENDER_TIMEOUT = 30_000
+const INTERFACE_BOARD_RENDER_TIMEOUT = 120_000
 
 function sourceChipNames(circuitJson: AnyCircuitElement[]): string[] {
   return circuitJson

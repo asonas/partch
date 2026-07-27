@@ -116,6 +116,7 @@ export function RackPowerBlock({
         layer="top"
         pcbX={-3}
         pcbY={-10}
+        pcbRotation={180}
         schX={-4}
         schY={-8}
       />
