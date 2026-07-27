@@ -2,6 +2,11 @@ import type { ReactElement } from "react"
 import { DaisySeed3Socket } from "./components/basic-oscillator-v4/daisy-seed3-socket"
 import { EurorackPowerHeader } from "./components/basic-oscillator-v4/eurorack-power-header"
 import { PanelInterfaceConnector } from "./components/basic-oscillator-v4/panel-interface"
+import {
+  RackPowerBlock,
+  SeedVinOring,
+} from "./components/basic-oscillator-v4/power-input"
+import { UsbDevicePort } from "./components/basic-oscillator-v4/usb-device-port"
 
 type TestPointProps = {
   name: string
@@ -51,13 +56,19 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <net name="AUDIO_OUT_L" />
       <net name="AUDIO_OUT_R" />
       <net name="STATUS_LED" />
-      <net name="USB_DPLUS" />
-      <net name="USB_DMINUS" />
+      <net name="USB_D_P" />
+      <net name="USB_D_N" />
+      <net name="USB_D_P_CONN" />
+      <net name="USB_D_N_CONN" />
+      <net name="USB_SHIELD" />
+      <net name="USB_VBUS" />
       <net name="USB_5V" />
       <net name="RACK_5V" />
       <net name="SEED_VIN" />
-      <net name="P12V" />
       <net name="M12V" />
+      <net name="M12V_PROTECTED" />
+      <net name="P12V" />
+      <net name="P12V_PROTECTED" />
 
       <DaisySeed3Socket name="J_SEED3" layer="bottom" pcbX={0} pcbY={8} />
       <PanelInterfaceConnector
@@ -72,6 +83,26 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       />
       <EurorackPowerHeader name="J_POWER" layer="bottom" pcbX={0} pcbY={48} />
 
+      <trace from=".J_POWER > .P12V_A" to="net.P12V" />
+      <trace from=".J_POWER > .P12V_B" to="net.P12V" />
+      <trace from=".J_POWER > .M12V_A" to="net.M12V" />
+      <trace from=".J_POWER > .M12V_B" to="net.M12V" />
+      <trace from=".J_POWER > .DGND_A" to="net.DGND" />
+      <trace from=".J_POWER > .DGND_B" to="net.DGND" />
+      <trace from=".J_POWER > .DGND_C" to="net.DGND" />
+      <trace from=".J_POWER > .DGND_D" to="net.DGND" />
+      <trace from=".J_POWER > .DGND_E" to="net.DGND" />
+      <trace from=".J_POWER > .DGND_F" to="net.DGND" />
+
+      <RackPowerBlock pcbX={0} pcbY={36} />
+      <UsbDevicePort pcbX={0} pcbY={-40} />
+      <SeedVinOring pcbX={0} pcbY={22} />
+
+      <trace from=".J_SEED3 > .VIN" to="net.SEED_VIN" />
+      <trace from=".J_SEED3 > .D29" to="net.USB_D_N" />
+      <trace from=".J_SEED3 > .D30" to="net.USB_D_P" />
+      <trace from=".J_SEED3 > .DGND" to="net.DGND" />
+
       <TestPoint name="TP_DGND" net="DGND" pcbX={-16} pcbY={50} />
       <TestPoint name="TP_AGND" net="AGND" pcbX={-16} pcbY={46} />
       <TestPoint name="TP_RACK_5V" net="RACK_5V" pcbX={-16} pcbY={42} />
@@ -81,8 +112,10 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <TestPoint name="TP_MIDI_RX" net="MIDI_RX" pcbX={-16} pcbY={26} />
       <TestPoint name="TP_AUDIO_L" net="AUDIO_OUT_L" pcbX={-16} pcbY={22} />
       <TestPoint name="TP_AUDIO_R" net="AUDIO_OUT_R" pcbX={-16} pcbY={18} />
-      <TestPoint name="TP_USB_DPLUS" net="USB_DPLUS" pcbX={-16} pcbY={14} />
-      <TestPoint name="TP_USB_DMINUS" net="USB_DMINUS" pcbX={-16} pcbY={10} />
+      <TestPoint name="TP_USB_D_P" net="USB_D_P" pcbX={-16} pcbY={14} />
+      <TestPoint name="TP_USB_D_N" net="USB_D_N" pcbX={-16} pcbY={10} />
+
+      <copperpour connectsTo="net.DGND" layer="inner1" clearance="0.2mm" />
     </board>
   )
 }

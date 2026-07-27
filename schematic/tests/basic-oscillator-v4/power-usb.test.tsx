@@ -1,0 +1,466 @@
+/// <reference types="bun-types" />
+
+import { describe, expect, test } from "bun:test"
+import type { AnyCircuitElement } from "tscircuit"
+import BasicOscillatorV4InterfaceBoard from "../../basic-oscillator-v4-interface-pcb.circuit"
+import {
+  RackPowerBlock,
+  SeedVinOring,
+} from "../../components/basic-oscillator-v4/power-input"
+import { UsbDevicePort } from "../../components/basic-oscillator-v4/usb-device-port"
+import { renderCircuit } from "./render-circuit"
+
+type SourceComponentElement = AnyCircuitElement & {
+  type: "source_component"
+  name: string
+  ftype: string
+  capacitance?: number
+  resistance?: number
+  inductance?: number
+  manufacturer_part_number?: string
+  max_voltage_rating?: number
+  source_component_id: string
+}
+
+type SourceTraceElement = AnyCircuitElement & {
+  type: "source_trace"
+  display_name?: string
+  connected_source_net_ids: string[]
+  connected_source_port_ids: string[]
+}
+
+type SourceNetElement = AnyCircuitElement & {
+  type: "source_net"
+  name: string
+  source_net_id: string
+}
+
+type SourcePortElement = AnyCircuitElement & {
+  type: "source_port"
+  source_component_id: string
+  source_port_id: string
+}
+
+type PcbComponentElement = AnyCircuitElement & {
+  type: "pcb_component"
+  layer: string
+  pcb_component_id: string
+  source_component_id: string
+}
+
+type PcbSmtPadElement = AnyCircuitElement & {
+  type: "pcb_smtpad"
+  pcb_component_id: string
+}
+
+type PcbCopperPourElement = AnyCircuitElement & {
+  type: "pcb_copper_pour"
+  layer: string
+  source_net_id: string
+}
+
+function components(
+  circuitJson: AnyCircuitElement[],
+): SourceComponentElement[] {
+  return circuitJson.filter(
+    (element): element is SourceComponentElement =>
+      element.type === "source_component",
+  )
+}
+
+function traceNames(circuitJson: AnyCircuitElement[]): string[] {
+  return circuitJson
+    .filter(
+      (element): element is SourceTraceElement =>
+        element.type === "source_trace",
+    )
+    .map(({ display_name: displayName }) => displayName ?? "")
+}
+
+function hasConductivePath(
+  circuitJson: AnyCircuitElement[],
+  startNetName: string,
+  endNetName: string,
+  conductiveComponentNames: readonly string[],
+): boolean {
+  const adjacency = new Map<string, Set<string>>()
+  const connect = (left: string, right: string) => {
+    const leftNeighbors = adjacency.get(left) ?? new Set<string>()
+    const rightNeighbors = adjacency.get(right) ?? new Set<string>()
+    leftNeighbors.add(right)
+    rightNeighbors.add(left)
+    adjacency.set(left, leftNeighbors)
+    adjacency.set(right, rightNeighbors)
+  }
+  const nets = circuitJson.filter(
+    (element): element is SourceNetElement => element.type === "source_net",
+  )
+  const ports = circuitJson.filter(
+    (element): element is SourcePortElement => element.type === "source_port",
+  )
+
+  for (const trace of circuitJson.filter(
+    (element): element is SourceTraceElement =>
+      element.type === "source_trace",
+  )) {
+    const endpoints = [
+      ...trace.connected_source_net_ids,
+      ...trace.connected_source_port_ids,
+    ]
+    for (const endpoint of endpoints.slice(1)) {
+      connect(endpoints[0], endpoint)
+    }
+  }
+
+  const componentIdByName = new Map(
+    components(circuitJson).map((component) => [
+      component.name,
+      component.source_component_id,
+    ]),
+  )
+  for (const componentName of conductiveComponentNames) {
+    const componentId = componentIdByName.get(componentName)
+    const componentPorts = ports
+      .filter(({ source_component_id: sourceComponentId }) =>
+        sourceComponentId === componentId)
+      .map(({ source_port_id: sourcePortId }) => sourcePortId)
+
+    for (const port of componentPorts.slice(1)) {
+      connect(componentPorts[0], port)
+    }
+  }
+
+  const start = nets.find(({ name }) => name === startNetName)?.source_net_id
+  const end = nets.find(({ name }) => name === endNetName)?.source_net_id
+
+  if (!start || !end) return false
+
+  const pending = [start]
+  const visited = new Set<string>()
+  while (pending.length > 0) {
+    const current = pending.shift()!
+    if (current === end) return true
+    if (visited.has(current)) continue
+    visited.add(current)
+    pending.push(
+      ...[...(adjacency.get(current) ?? [])].filter(
+        (neighbor) => !visited.has(neighbor),
+      ),
+    )
+  }
+
+  return false
+}
+
+describe("Basic Oscillator v4 rack power", () => {
+  test("uses the proven TPS5430 4.99 V buck values", async () => {
+    const circuitJson = await renderCircuit(
+      <board width="39mm" height="110mm" layers={4}>
+        <RackPowerBlock pcbX={0} pcbY={0} />
+      </board>,
+    )
+    const sourceComponents = components(circuitJson)
+
+    expect(
+      sourceComponents.filter(
+        ({ manufacturer_part_number: partNumber }) =>
+          partNumber === "TPS5430DDAR",
+      ),
+    ).toHaveLength(1)
+    expect(
+      sourceComponents.filter(
+        ({ manufacturer_part_number: partNumber }) =>
+          partNumber === "SWPA6045S220MT",
+      ),
+    ).toHaveLength(1)
+    expect(sourceComponents.find(({ name }) => name === "C_RACK_BOOT")?.capacitance)
+      .toBe(10e-9)
+    expect(sourceComponents.find(({ name }) => name === "R_RACK_FB_TOP")?.resistance)
+      .toBe(30_900)
+    expect(sourceComponents.find(({ name }) => name === "R_RACK_FB_BOTTOM")?.resistance)
+      .toBe(10_000)
+    expect(sourceComponents.find(({ name }) => name === "C_RACK_FF")?.capacitance)
+      .toBe(100e-12)
+    expect(sourceComponents.find(({ name }) => name === "C_RACK_IN")?.capacitance)
+      .toBe(10e-6)
+    expect(
+      sourceComponents.filter(
+        ({ name, capacitance }) =>
+          /^C_RACK_OUT_[12]$/.test(name) && capacitance === 22e-6,
+      ),
+    ).toHaveLength(2)
+    expect(
+      sourceComponents.filter(
+        ({ name, ftype }) => name === "D_RACK_CATCH" && ftype === "simple_diode",
+      ),
+    ).toHaveLength(1)
+  })
+
+  test("protects both rack rails with one correctly oriented series diode", async () => {
+    const circuitJson = await renderCircuit(
+      <board width="39mm" height="110mm" layers={4}>
+        <RackPowerBlock pcbX={0} pcbY={0} />
+      </board>,
+    )
+    const sourceComponents = components(circuitJson)
+    const traces = traceNames(circuitJson)
+
+    expect(
+      sourceComponents.filter(
+        ({ name, manufacturer_part_number: partNumber }) =>
+          /^D_RACK_[PM]12_PROTECT$/.test(name) && partNumber === "B5819W",
+      ),
+    ).toHaveLength(2)
+    expect(traces).toEqual(
+      expect.arrayContaining([
+        ".D_RACK_P12_PROTECT > .pin1 to net.P12V",
+        ".D_RACK_P12_PROTECT > .pin2 to net.P12V_PROTECTED",
+        ".D_RACK_M12_PROTECT > .pin1 to net.M12V_PROTECTED",
+        ".D_RACK_M12_PROTECT > .pin2 to net.M12V",
+      ]),
+    )
+    expect(
+      sourceComponents.filter(
+        ({ name, capacitance }) =>
+          /^C_RACK_[PM]12_BULK$/.test(name) && capacitance === 10e-6,
+      ),
+    ).toHaveLength(2)
+    expect(
+      sourceComponents.filter(
+        ({ name, capacitance }) =>
+          /^C_RACK_[PM]12_DECOUPLE$/.test(name) && capacitance === 100e-9,
+      ),
+    ).toHaveLength(2)
+  })
+})
+
+describe("Basic Oscillator v4 USB device port", () => {
+  test("protects and conditions the USB data, CC, and shield connections", async () => {
+    const circuitJson = await renderCircuit(
+      <board width="39mm" height="110mm" layers={4}>
+        <UsbDevicePort pcbX={0} pcbY={0} />
+      </board>,
+    )
+    const sourceComponents = components(circuitJson)
+    const traces = traceNames(circuitJson)
+
+    expect(
+      sourceComponents.filter(
+        ({ name, resistance }) =>
+          /^R_USB_CC[12]$/.test(name) && resistance === 5_100,
+      ),
+    ).toHaveLength(2)
+    expect(
+      sourceComponents.filter(
+        ({ manufacturer_part_number: partNumber }) =>
+          partNumber === "USBLC6_2SC6",
+      ),
+    ).toHaveLength(1)
+    expect(
+      sourceComponents.filter(
+        ({ name, resistance }) =>
+          /^R_USB_D[PN]$/.test(name) && resistance === 0,
+      ),
+    ).toHaveLength(2)
+    expect(
+      sourceComponents.find(({ name }) => name === "C_USB_SHIELD")
+        ?.capacitance,
+    ).toBe(1e-9)
+    expect(
+      sourceComponents.find(({ name }) => name === "C_USB_SHIELD")
+        ?.max_voltage_rating,
+    ).toBeGreaterThanOrEqual(1_000)
+    expect(
+      sourceComponents.find(({ name }) => name === "R_USB_SHIELD_DNP")
+        ?.resistance,
+    ).toBe(0)
+    expect(traces).toEqual(
+      expect.arrayContaining([
+        ".J_USB > .A6 to net.USB_D_P_CONN",
+        ".J_USB > .B6 to net.USB_D_P_CONN",
+        ".J_USB > .A7 to net.USB_D_N_CONN",
+        ".J_USB > .B7 to net.USB_D_N_CONN",
+        ".U_USB_ESD > .pin1 to net.USB_D_P_CONN",
+        ".U_USB_ESD > .pin6 to .R_USB_DP > .pin1",
+        ".R_USB_DP > .pin2 to net.USB_D_P",
+        ".U_USB_ESD > .pin3 to net.USB_D_N_CONN",
+        ".U_USB_ESD > .pin4 to .R_USB_DN > .pin1",
+        ".R_USB_DN > .pin2 to net.USB_D_N",
+        ".J_USB > .A5 to .R_USB_CC1 > .pin1",
+        ".J_USB > .B5 to .R_USB_CC2 > .pin1",
+        ".R_USB_CC1 > .pin2 to net.DGND",
+        ".R_USB_CC2 > .pin2 to net.DGND",
+        ".C_USB_SHIELD > .pin1 to net.USB_SHIELD",
+        ".C_USB_SHIELD > .pin2 to net.DGND",
+      ]),
+    )
+  })
+
+  test("load-switches VBUS and diode-ORs both supplies into Seed VIN", async () => {
+    const circuitJson = await renderCircuit(
+      <board width="39mm" height="110mm" layers={4}>
+        <RackPowerBlock pcbX={0} pcbY={30} />
+        <UsbDevicePort pcbX={0} pcbY={0} />
+        <SeedVinOring pcbX={0} pcbY={-25} />
+      </board>,
+    )
+    const sourceComponents = components(circuitJson)
+    const traces = traceNames(circuitJson)
+
+    expect(
+      sourceComponents.filter(
+        ({ manufacturer_part_number: partNumber }) =>
+          partNumber === "TPS22918DBVR",
+      ),
+    ).toHaveLength(1)
+    expect(traces).toContain(".U_USB_LOAD > .ON to net.USB_VBUS")
+    expect(sourceComponents.find(({ name }) => name === "C_USB_LOAD_CT")?.capacitance)
+      .toBe(10e-9)
+    expect(sourceComponents.find(({ name }) => name === "C_USB_LOAD_IN")?.capacitance)
+      .toBe(10e-6)
+    expect(sourceComponents.find(({ name }) => name === "C_USB_LOAD_OUT")?.capacitance)
+      .toBe(10e-6)
+    expect(traces.some((trace) => trace.includes(".U_USB_LOAD > .QOD"))).toBeFalse()
+    expect(
+      sourceComponents.filter(
+        ({ name, manufacturer_part_number: partNumber }) =>
+          /^D_SEED_(RACK|USB)$/.test(name) && partNumber === "B5819W",
+      ),
+    ).toHaveLength(2)
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "USB_VBUS",
+        "USB_5V",
+        ["U_USB_LOAD"],
+      ),
+    ).toBeTrue()
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "RACK_5V",
+        "SEED_VIN",
+        ["D_SEED_RACK"],
+      ),
+    ).toBeTrue()
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "USB_5V",
+        "SEED_VIN",
+        ["D_SEED_USB"],
+      ),
+    ).toBeTrue()
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "USB_VBUS",
+        "RACK_5V",
+        ["U_USB_LOAD"],
+      ),
+    ).toBeFalse()
+  })
+})
+
+describe("Basic Oscillator v4 power and USB integration", () => {
+  test("connects protected rack and USB power and data only to Seed3", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+    const traces = traceNames(circuitJson)
+
+    expect(traces).toEqual(
+      expect.arrayContaining([
+        ".J_POWER > .P12V_A to net.P12V",
+        ".J_POWER > .P12V_B to net.P12V",
+        ".J_POWER > .M12V_A to net.M12V",
+        ".J_POWER > .M12V_B to net.M12V",
+        ".J_SEED3 > .VIN to net.SEED_VIN",
+        ".J_SEED3 > .D29 to net.USB_D_N",
+        ".J_SEED3 > .D30 to net.USB_D_P",
+      ]),
+    )
+    expect(
+      traces.some(
+        (trace) => trace.includes("J_PANEL") && trace.includes("USB_"),
+      ),
+    ).toBeFalse()
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "P12V",
+        "P12V_PROTECTED",
+        ["D_RACK_P12_PROTECT"],
+      ),
+    ).toBeTrue()
+    expect(
+      hasConductivePath(circuitJson, "P12V", "P12V_PROTECTED", []),
+    ).toBeFalse()
+    expect(
+      hasConductivePath(
+        circuitJson,
+        "M12V",
+        "M12V_PROTECTED",
+        ["D_RACK_M12_PROTECT"],
+      ),
+    ).toBeTrue()
+    expect(
+      hasConductivePath(circuitJson, "M12V", "M12V_PROTECTED", []),
+    ).toBeFalse()
+  }, 20_000)
+
+  test("keeps every SMD on top with required probes over a continuous L2 ground plane", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+    const sourceComponents = components(circuitJson)
+    const sourceNameById = new Map(
+      sourceComponents.map(({ name, source_component_id: sourceComponentId }) => [
+        sourceComponentId,
+        name,
+      ]),
+    )
+    const pcbComponents = circuitJson.filter(
+      (element): element is PcbComponentElement =>
+        element.type === "pcb_component",
+    )
+    const smtPcbComponentIds = new Set(
+      circuitJson
+        .filter(
+          (element): element is PcbSmtPadElement =>
+            element.type === "pcb_smtpad",
+        )
+        .map(({ pcb_component_id: pcbComponentId }) => pcbComponentId),
+    )
+    const nets = circuitJson.filter(
+      (element): element is SourceNetElement => element.type === "source_net",
+    )
+    const dgndNetId = nets.find(({ name }) => name === "DGND")?.source_net_id
+    const groundPlanes = circuitJson.filter(
+      (element): element is PcbCopperPourElement =>
+        element.type === "pcb_copper_pour" &&
+        element.source_net_id === dgndNetId,
+    )
+
+    expect(
+      sourceComponents
+        .filter(({ name }) =>
+          /^TP_(DGND|RACK_5V|USB_5V|SEED_VIN|USB_D_P|USB_D_N)$/.test(name),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "TP_DGND",
+      "TP_RACK_5V",
+      "TP_SEED_VIN",
+      "TP_USB_5V",
+      "TP_USB_D_N",
+      "TP_USB_D_P",
+    ])
+    expect(
+      pcbComponents
+        .filter(({ pcb_component_id: pcbComponentId }) =>
+          smtPcbComponentIds.has(pcbComponentId))
+        .filter(({ layer }) => layer !== "top")
+        .map(({ source_component_id: sourceComponentId }) =>
+          sourceNameById.get(sourceComponentId)),
+    ).toEqual([])
+    expect(groundPlanes.map(({ layer }) => layer)).toContain("inner1")
+  }, 20_000)
+})
