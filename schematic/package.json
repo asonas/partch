@@ -17,7 +17,9 @@
     "start": "tsci dev",
     "typecheck": "tsc --noEmit",
     "check:v4-interface": "node scripts/check-v4-panel-interface-contract.mjs",
-    "test:v4-interface": "node --test scripts/check-v4-panel-interface-contract.test.mjs"
+    "test:v4-interface": "node --test scripts/check-v4-panel-interface-contract.test.mjs",
+    "test:v4-circuits": "bun test tests/basic-oscillator-v4",
+    "test:v4": "npm run test:v4-interface && npm run test:v4-circuits"
   },
   "devDependencies": {
     "@types/react": "^19.2.17",
