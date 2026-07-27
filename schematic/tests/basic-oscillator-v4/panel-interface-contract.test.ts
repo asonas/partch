@@ -1,7 +1,11 @@
 /// <reference types="bun-types" />
 
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import contract from "../../contracts/basic-oscillator-v4-panel-interface.json"
+import {
+  createPanelInterfaceConnector,
+  PANEL_INTERFACE_PINS,
+} from "../../components/basic-oscillator-v4/panel-interface"
 import { renderCircuit } from "./render-circuit"
 
 describe("J_PANEL contract", () => {
@@ -19,14 +23,6 @@ describe("J_PANEL contract", () => {
       [0, 0, 1],
     ]
 
-    mock.module(
-      "../../contracts/basic-oscillator-v4-panel-interface.json",
-      () => ({ default: contractWithSwappedCorners }),
-    )
-
-    const { PanelInterfaceConnector } = await import(
-      "../../components/basic-oscillator-v4/panel-interface"
-    )
     const pitch = Number.parseFloat(
       contractWithSwappedCorners.connector.split("-").at(-1)!,
     )
@@ -36,16 +32,19 @@ describe("J_PANEL contract", () => {
       ["male", contractWithSwappedCorners.physicalMapping.boards.smd],
     ] as const) {
       const circuitJson = await renderCircuit(
-        PanelInterfaceConnector({
-          name: "J_PANEL",
-          layer: "top",
-          pcbX: 0,
-          pcbY: 0,
-          pcbRotation: 0,
-          schX: 0,
-          schY: 0,
-          gender,
-        }),
+        createPanelInterfaceConnector(
+          {
+            name: "J_PANEL",
+            layer: "top",
+            pcbX: 0,
+            pcbY: 0,
+            pcbRotation: 0,
+            schX: 0,
+            schY: 0,
+            gender,
+          },
+          contractWithSwappedCorners,
+        ),
       )
       const rowCount = Math.max(...board.pads.map(({ row }) => row))
       const columnCount = Math.max(...board.pads.map(({ column }) => column))
@@ -83,11 +82,7 @@ describe("J_PANEL contract", () => {
     }
   })
 
-  test("exports all 24 logical pins without renumbering", async () => {
-    const { PANEL_INTERFACE_PINS } = await import(
-      "../../components/basic-oscillator-v4/panel-interface"
-    )
-
+  test("exports all 24 logical pins without renumbering", () => {
     expect(PANEL_INTERFACE_PINS).toEqual(
       contract.pins.map(({ pin, net }) => ({ pin, net })),
     )

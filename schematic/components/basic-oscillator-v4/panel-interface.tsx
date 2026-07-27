@@ -11,9 +11,9 @@ export const PANEL_INTERFACE_PINS: readonly PanelInterfacePin[] = contract.pins.
   ({ pin, net }) => ({ pin, net }),
 )
 
-const pinLabels = Object.fromEntries(
-  PANEL_INTERFACE_PINS.map(({ pin, net }) => [`pin${pin}`, net]),
-)
+export type PanelInterfaceContract = typeof contract
+
+export type PanelInterfaceGender = "male" | "female"
 
 export type PanelInterfaceConnectorProps = ChipProps &
   Required<
@@ -22,15 +22,19 @@ export type PanelInterfaceConnectorProps = ChipProps &
       "name" | "layer" | "pcbX" | "pcbY" | "pcbRotation" | "schX" | "schY"
     >
   > & {
-    gender: "male" | "female"
+    gender: PanelInterfaceGender
   }
 
-const connectorPitch = Number.parseFloat(
-  contract.connector.split("-").at(-1)!,
-)
+type PanelInterfaceBoards = PanelInterfaceContract["physicalMapping"]["boards"]
 
-type PanelInterfaceBoard =
-  (typeof contract.physicalMapping.boards)[keyof typeof contract.physicalMapping.boards]
+type PanelInterfaceBoard = PanelInterfaceBoards[keyof PanelInterfaceBoards]
+
+type PanelInterfacePadPosition = {
+  pad: number
+  logicalPin: number
+  pcbX: number
+  pcbY: number
+}
 
 type AffineMatrix = readonly [
   readonly [number, number, number],
@@ -47,8 +51,11 @@ function isAffineMatrix(matrix: readonly (readonly number[])[]): matrix is Affin
   )
 }
 
-function getCommonFrontViewMatrix(board: PanelInterfaceBoard): AffineMatrix {
-  const { coordinateSystem, matrixDirection } = contract.physicalMapping
+function getCommonFrontViewMatrix(
+  panelInterfaceContract: PanelInterfaceContract,
+  board: PanelInterfaceBoard,
+): AffineMatrix {
+  const { coordinateSystem, matrixDirection } = panelInterfaceContract.physicalMapping
 
   if (coordinateSystem !== "common-front-view") {
     throw new Error(`Unsupported panel interface coordinate system: ${coordinateSystem}`)
@@ -74,51 +81,82 @@ function getCommonFrontViewMatrix(board: PanelInterfaceBoard): AffineMatrix {
   return board.toCommonFrontView
 }
 
-function createFootprint(board: PanelInterfaceBoard): ReactElement {
+export function getPanelInterfacePadPositions(
+  panelInterfaceContract: PanelInterfaceContract,
+  gender: PanelInterfaceGender,
+): PanelInterfacePadPosition[] {
+  const board =
+    gender === "female"
+      ? panelInterfaceContract.physicalMapping.boards.tht
+      : panelInterfaceContract.physicalMapping.boards.smd
+  const connectorPitch = Number.parseFloat(
+    panelInterfaceContract.connector.split("-").at(-1)!,
+  )
   const rowCount = Math.max(...board.pads.map(({ row }) => row))
   const columnCount = Math.max(...board.pads.map(({ column }) => column))
-  const [xTransform, yTransform] = getCommonFrontViewMatrix(board)
+  const [xTransform, yTransform] = getCommonFrontViewMatrix(
+    panelInterfaceContract,
+    board,
+  )
 
+  return board.pads.map(({ pad, logicalPin, row, column }) => {
+    const localX = (column - (columnCount + 1) / 2) * connectorPitch
+    const localY = ((rowCount - 1) / 2 - (row - 1)) * connectorPitch
+
+    return {
+      pad,
+      logicalPin,
+      pcbX: xTransform[0] * localX + xTransform[1] * localY + xTransform[2],
+      pcbY: yTransform[0] * localX + yTransform[1] * localY + yTransform[2],
+    }
+  })
+}
+
+function createFootprint(
+  panelInterfaceContract: PanelInterfaceContract,
+  gender: PanelInterfaceGender,
+): ReactElement {
   return (
     <footprint>
-      {board.pads.map(({ pad, logicalPin, row, column }) => {
-        const localX = (column - (columnCount + 1) / 2) * connectorPitch
-        const localY = ((rowCount - 1) / 2 - (row - 1)) * connectorPitch
-
-        return (
+      {getPanelInterfacePadPositions(panelInterfaceContract, gender).map(
+        ({ pad, logicalPin, pcbX, pcbY }) => (
           <platedhole
             // @ts-ignore tscircuit's custom JSX types omit React's key prop.
             key={pad}
             shape="circle"
             holeDiameter="1mm"
             outerDiameter="1.7mm"
-            pcbX={xTransform[0] * localX + xTransform[1] * localY + xTransform[2]}
-            pcbY={yTransform[0] * localX + yTransform[1] * localY + yTransform[2]}
+            pcbX={pcbX}
+            pcbY={pcbY}
             portHints={[`pin${logicalPin}`]}
           />
-        )
-      })}
+        ),
+      )}
       <silkscreentext text="{NAME}" pcbX={0} pcbY={-16} fontSize={1} />
     </footprint>
   )
 }
 
-const footprintsByGender = {
-  female: createFootprint(contract.physicalMapping.boards.tht),
-  male: createFootprint(contract.physicalMapping.boards.smd),
-} as const
+export function createPanelInterfaceConnector(
+  { gender, name, ...props }: PanelInterfaceConnectorProps,
+  panelInterfaceContract: PanelInterfaceContract,
+): ReactElement {
+  const pinLabels = Object.fromEntries(
+    panelInterfaceContract.pins.map(({ pin, net }) => [`pin${pin}`, net]),
+  )
 
-export function PanelInterfaceConnector({
-  gender,
-  name,
-  ...props
-}: PanelInterfaceConnectorProps): ReactElement {
   return (
     <chip
       {...props}
       name={`${name}_${gender}`}
       pinLabels={pinLabels}
-      footprint={footprintsByGender[gender]}
+      footprint={createFootprint(panelInterfaceContract, gender)}
     />
   )
+}
+
+export function PanelInterfaceConnector(
+  props: PanelInterfaceConnectorProps,
+): ReactElement {
+  return createPanelInterfaceConnector(props, contract)
 }
