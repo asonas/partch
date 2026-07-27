@@ -1,6 +1,7 @@
 import type { ReactElement } from "react"
 import { DaisySeed3Socket } from "./components/basic-oscillator-v4/daisy-seed3-socket"
 import { EurorackPowerHeader } from "./components/basic-oscillator-v4/eurorack-power-header"
+import { MidiInAndHardwareThru } from "./components/basic-oscillator-v4/midi"
 import { PanelInterfaceConnector } from "./components/basic-oscillator-v4/panel-interface"
 import {
   RackPowerBlock,
@@ -100,8 +101,85 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <RackPowerBlock pcbX={0} pcbY={36} />
       <UsbDevicePort pcbX={0} pcbY={-40} />
       <SeedVinOring pcbX={8} pcbY={22} />
+      <MidiInAndHardwareThru pcbX={-14.3} pcbY={-8} />
 
       <trace from=".J_SEED3 > .VIN" to="net.SEED_VIN" />
+      <trace
+        displayName=".J_SEED3 > .V3V3D to .R_MIDI_THRU_SOURCE_1 > .pin1"
+        from=".J_SEED3 > .V3V3D"
+        to=".R_MIDI_THRU_SOURCE_1 > .pin1"
+      />
+      <trace
+        displayName=".R_MIDI_THRU_SOURCE_1 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1"
+        from=".R_MIDI_THRU_SOURCE_1 > .pin1"
+        to=".R_MIDI_THRU_SOURCE_2 > .pin1"
+      />
+      <trace
+        displayName=".J_PANEL_male > .MIDI_IN_TIP to .U_MIDI_OPTO > .CAT"
+        from=".J_PANEL_male > .MIDI_IN_TIP"
+        to=".U_MIDI_OPTO > .CAT"
+        pcbPath={[
+          {
+            x: -3,
+            y: -14.8,
+            via: true,
+            fromLayer: "top",
+            toLayer: "bottom",
+          },
+          {
+            x: -26.8,
+            y: -14.8,
+            via: true,
+            fromLayer: "bottom",
+            toLayer: "top",
+          },
+        ]}
+      />
+      <trace
+        displayName=".J_PANEL_male > .MIDI_IN_RING to .R_MIDI_IN > .pin1"
+        from=".J_PANEL_male > .MIDI_IN_RING"
+        to=".R_MIDI_IN > .pin1"
+        pcbPath={[
+          {
+            x: -3,
+            y: -17.325,
+            via: true,
+            fromLayer: "top",
+            toLayer: "bottom",
+          },
+          {
+            x: -27,
+            y: -17.325,
+            via: true,
+            fromLayer: "bottom",
+            toLayer: "top",
+          },
+        ]}
+      />
+      <trace
+        from=".J_PANEL_male > .MIDI_THRU_TIP"
+        to="net.MIDI_THRU_TIP"
+      />
+      <trace
+        from=".J_PANEL_male > .MIDI_THRU_RING"
+        to="net.MIDI_THRU_RING"
+      />
+      <trace
+        displayName=".TP_MIDI_RX > .pin1 to .U_MIDI_OPTO > .VO"
+        from=".TP_MIDI_RX > .pin1"
+        to=".U_MIDI_OPTO > .VO"
+        pcbPath={[
+          { x: -2, y: -2 },
+          { x: -2, y: -26 },
+          { x: 3.5, y: -26 },
+          { x: 3.5, y: -29.62 },
+        ]}
+      />
+      <trace
+        displayName=".J_SEED3 > .USART1_RX to .U_MIDI_THRU > .1A"
+        from=".J_SEED3 > .USART1_RX"
+        to=".U_MIDI_THRU > .1A"
+      />
       <trace
         displayName="USB_MAIN_N_PROBE_TO_SEED"
         from=".TP_USB_D_N > .pin1"
@@ -142,11 +220,27 @@ export default function BasicOscillatorV4InterfaceBoard(): ReactElement {
       <TestPoint name="TP_USB_5V" net="USB_5V" pcbX={10} pcbY={20} />
       <TestPoint name="TP_SEED_VIN" net="SEED_VIN" pcbX={10} pcbY={24} />
       <TestPoint name="TP_V3V3A" net="V3V3A" pcbX={-16} pcbY={30} />
-      <TestPoint name="TP_MIDI_RX" net="MIDI_RX" pcbX={-16} pcbY={26} />
+      <TestPoint name="TP_MIDI_RX" pcbX={-16} pcbY={26} />
       <TestPoint name="TP_AUDIO_L" net="AUDIO_OUT_L" pcbX={-16} pcbY={22} />
       <TestPoint name="TP_AUDIO_R" net="AUDIO_OUT_R" pcbX={-16} pcbY={18} />
       <TestPoint name="TP_USB_D_P" pcbX={-11.15} pcbY={18} />
       <TestPoint name="TP_USB_D_N" pcbX={-9.65} pcbY={18} />
+
+      <silkscreenline
+        x1={-19}
+        y1={-8}
+        x2={-9.5}
+        y2={-8}
+        strokeWidth="0.2mm"
+        layer="top"
+      />
+      <silkscreentext
+        text="MIDI ISOLATION"
+        pcbX={-14.25}
+        pcbY={-17}
+        fontSize={0.7}
+        layer="top"
+      />
 
       <copperpour connectsTo="net.DGND" layer="inner1" clearance="0.2mm" />
     </board>

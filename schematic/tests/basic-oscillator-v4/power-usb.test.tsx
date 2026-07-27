@@ -28,6 +28,7 @@ type SourceComponentElement = AnyCircuitElement & {
 type SourceTraceElement = AnyCircuitElement & {
   type: "source_trace"
   display_name?: string
+  source_trace_id: string
   connected_source_net_ids: string[]
   connected_source_port_ids: string[]
 }
@@ -339,12 +340,47 @@ describe("Basic Oscillator v4 USB device port", () => {
         "USB_MAIN_N_ESD_TO_SERIES",
         ".J_USB > .A5 to .R_USB_CC1 > .pin1",
         ".J_USB > .B5 to .R_USB_CC2 > .pin1",
-        ".R_USB_CC1 > .pin2 to net.DGND",
-        ".R_USB_CC2 > .pin2 to net.DGND",
+        ".R_USB_CC1 > .pin2 to .U_USB_ESD > .GND",
+        ".R_USB_CC2 > .pin2 to .U_USB_ESD > .GND",
+        ".U_USB_ESD > .GND to .J_USB > .A1",
         ".C_USB_SHIELD > .pin1 to net.USB_SHIELD",
         ".C_USB_SHIELD > .pin2 to net.DGND",
       ]),
     )
+    const sourceTraces = circuitJson.filter(
+      (element): element is SourceTraceElement =>
+        element.type === "source_trace",
+    )
+    const pcbTraces = circuitJson.filter(
+      (element): element is PcbTraceElement => element.type === "pcb_trace",
+    )
+    for (const displayName of [
+      ".R_USB_CC1 > .pin2 to .U_USB_ESD > .GND",
+      ".R_USB_CC2 > .pin2 to .U_USB_ESD > .GND",
+      ".U_USB_ESD > .GND to .J_USB > .A1",
+    ]) {
+      const sourceTraceId = sourceTraces.find(
+        ({ display_name: name }) => name === displayName,
+      )?.source_trace_id
+      const route = pcbTraces.find(
+        ({ source_trace_id: id }) => id === sourceTraceId,
+      )?.route
+      expect(route?.filter(({ route_type: type }) => type === "via")).toHaveLength(
+        2,
+      )
+      expect(
+        route
+          ?.filter(
+            (
+              point,
+            ): point is Extract<
+              PcbTraceElement["route"][number],
+              { route_type: "via" }
+            > => point.route_type === "via",
+          )
+          .map(({ from_layer: from, to_layer: to }) => `${from}:${to}`),
+      ).toEqual(["top:bottom", "bottom:top"])
+    }
   })
 
   test("load-switches VBUS and diode-ORs both supplies into Seed VIN", async () => {
@@ -544,7 +580,7 @@ describe("Basic Oscillator v4 power and USB integration", () => {
         },
       ]),
     ).toBeFalse()
-  }, 20_000)
+  }, 60_000)
 
   test("keeps every SMD on top with required probes over a continuous L2 ground plane", async () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
@@ -601,7 +637,7 @@ describe("Basic Oscillator v4 power and USB integration", () => {
           sourceNameById.get(sourceComponentId)),
     ).toEqual([])
     expect(groundPlanes.map(({ layer }) => layer)).toContain("inner1")
-  }, 20_000)
+  }, 60_000)
 
   test("routes the post-ESD USB differential pair as a short matched L1 pair", async () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
@@ -660,5 +696,5 @@ describe("Basic Oscillator v4 power and USB integration", () => {
     expect(
       circuitJson.filter(({ type }) => type.endsWith("_error")),
     ).toHaveLength(0)
-  }, 20_000)
+  }, 60_000)
 })

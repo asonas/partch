@@ -95,13 +95,12 @@ export function UsbDevicePort({
         layer="top"
         pcbX={5}
         pcbY={-2}
+        pcbRotation={180}
         schX={-8}
         schY={-9}
       />
       <trace from=".J_USB > .A5" to=".R_USB_CC1 > .pin1" />
-      <trace from=".R_USB_CC1 > .pin2" to="net.DGND" />
       <trace from=".J_USB > .B5" to=".R_USB_CC2 > .pin1" />
-      <trace from=".R_USB_CC2 > .pin2" to="net.DGND" />
 
       <USBLC6_2SC6
         name="U_USB_ESD"
@@ -113,7 +112,33 @@ export function UsbDevicePort({
       />
       <trace from=".U_USB_ESD > .pin1" to="net.USB_D_P_CONN" />
       <trace from=".U_USB_ESD > .pin3" to="net.USB_D_N_CONN" />
-      <trace from=".U_USB_ESD > .GND" to="net.DGND" />
+      <trace
+        displayName=".R_USB_CC1 > .pin2 to .U_USB_ESD > .GND"
+        from=".R_USB_CC1 > .pin2"
+        to=".U_USB_ESD > .GND"
+        pcbPath={[
+          { x: 1.2, y: -0.3, via: true, fromLayer: "top", toLayer: "bottom" },
+          { x: 4.6, y: -0.3, via: true, fromLayer: "bottom", toLayer: "top" },
+        ]}
+      />
+      <trace
+        displayName=".R_USB_CC2 > .pin2 to .U_USB_ESD > .GND"
+        from=".R_USB_CC2 > .pin2"
+        to=".U_USB_ESD > .GND"
+        pcbPath={[
+          { x: -1.2, y: 0.2, via: true, fromLayer: "top", toLayer: "bottom" },
+          { x: -4.6, y: 0.2, via: true, fromLayer: "bottom", toLayer: "top" },
+        ]}
+      />
+      <trace
+        displayName=".U_USB_ESD > .GND to .J_USB > .A1"
+        from=".U_USB_ESD > .GND"
+        to=".J_USB > .A1"
+        pcbPath={[
+          { x: -1, y: -2.5, via: true, fromLayer: "top", toLayer: "bottom" },
+          { x: -3.25, y: -6.5, via: true, fromLayer: "bottom", toLayer: "top" },
+        ]}
+      />
       <trace from=".U_USB_ESD > .VBUS" to="net.USB_VBUS" />
 
       <resistor
