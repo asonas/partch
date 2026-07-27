@@ -38,7 +38,7 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.r220}
         layer="top"
-        pcbX={-1.6}
+        pcbX={-2.3}
         pcbY={-8.5}
         pcbRotation={90}
         schX={-6}

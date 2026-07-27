@@ -33,6 +33,12 @@ type PcbCourtyardRectElement = AnyCircuitElement & {
   height: number
 }
 
+type PcbCourtyardOutlineElement = AnyCircuitElement & {
+  type: "pcb_courtyard_outline"
+  pcb_component_id: string
+  outline: Array<{ x: number; y: number }>
+}
+
 type CourtyardBounds = {
   minX: number
   maxX: number
@@ -53,22 +59,45 @@ function courtyardBounds(
       element.type === "pcb_component" &&
       element.source_component_id === sourceComponent?.source_component_id,
   )
-  const courtyard = circuitJson.find(
+  const courtyardRect = circuitJson.find(
     (element): element is PcbCourtyardRectElement =>
       element.type === "pcb_courtyard_rect" &&
       element.pcb_component_id === pcbComponent?.pcb_component_id,
   )
 
-  if (!courtyard) {
-    throw new Error(`${name} courtyard rect was not rendered`)
+  if (courtyardRect) {
+    return {
+      minX: courtyardRect.center.x - courtyardRect.width / 2,
+      maxX: courtyardRect.center.x + courtyardRect.width / 2,
+      minY: courtyardRect.center.y - courtyardRect.height / 2,
+      maxY: courtyardRect.center.y + courtyardRect.height / 2,
+    }
   }
 
-  return {
-    minX: courtyard.center.x - courtyard.width / 2,
-    maxX: courtyard.center.x + courtyard.width / 2,
-    minY: courtyard.center.y - courtyard.height / 2,
-    maxY: courtyard.center.y + courtyard.height / 2,
+  const courtyardOutline = circuitJson.find(
+    (element): element is PcbCourtyardOutlineElement =>
+      element.type === "pcb_courtyard_outline" &&
+      element.pcb_component_id === pcbComponent?.pcb_component_id,
+  )
+
+  if (!courtyardOutline || courtyardOutline.outline.length === 0) {
+    throw new Error(`${name} courtyard was not rendered`)
   }
+
+  return courtyardOutline.outline.reduce<CourtyardBounds>(
+    (bounds, point) => ({
+      minX: Math.min(bounds.minX, point.x),
+      maxX: Math.max(bounds.maxX, point.x),
+      minY: Math.min(bounds.minY, point.y),
+      maxY: Math.max(bounds.maxY, point.y),
+    }),
+    {
+      minX: Number.POSITIVE_INFINITY,
+      maxX: Number.NEGATIVE_INFINITY,
+      minY: Number.POSITIVE_INFINITY,
+      maxY: Number.NEGATIVE_INFINITY,
+    },
+  )
 }
 
 function courtyardOverlap(a: CourtyardBounds, b: CourtyardBounds): number {
@@ -157,6 +186,21 @@ describe("Basic Oscillator v4 interface board placement", () => {
       }
 
       expect(collisions).toEqual([])
+    },
+    INTERFACE_BOARD_RENDER_TIMEOUT,
+  )
+
+  test(
+    "keeps the MIDI input resistor and reverse diode courtyards separate",
+    async () => {
+      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const resistor = courtyardBounds(circuitJson, "R_MIDI_IN")
+      const reverseDiode = courtyardBounds(
+        circuitJson,
+        "D_MIDI_IN_REVERSE",
+      )
+
+      expect(courtyardOverlap(resistor, reverseDiode)).toBeLessThanOrEqual(0)
     },
     INTERFACE_BOARD_RENDER_TIMEOUT,
   )
