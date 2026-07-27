@@ -20,12 +20,11 @@
     "test:v4-interface": "node --test scripts/check-v4-panel-interface-contract.test.mjs"
   },
   "devDependencies": {
-    "@types/react": "^19.2.14",
-    "tscircuit": "^0.0.1923",
-    "typescript": "^5.0.0"
+    "@types/react": "^19.2.17",
+    "tscircuit": "^0.0.2155",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@tscircuit/cli": "^0.1.1533",
-    "circuit-json": "^0.0.438"
+    "@tscircuit/cli": "^0.1.1750"
   }
 }
