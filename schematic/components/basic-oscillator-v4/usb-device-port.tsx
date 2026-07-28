@@ -234,13 +234,15 @@ export function UsbDevicePort({
       <trace from=".C_USB_LOAD_IN > .pin1" to="net.USB_VBUS" />
       <trace from=".C_USB_LOAD_IN > .pin2" to="net.DGND" />
 
+      {/* x=23 keeps the pads east of the auto-placed U_USB_LOAD reference
+          designator text (center-anchored at the SOT-23-6, ~7mm wide). */}
       <capacitor
         name="C_USB_LOAD_CT"
         capacitance="10nF"
         footprint="0603"
         supplierPartNumbers={PARTS.c10n}
         layer="top"
-        pcbX={21}
+        pcbX={23}
         pcbY={-2}
         schX={0}
         schY={-17}
