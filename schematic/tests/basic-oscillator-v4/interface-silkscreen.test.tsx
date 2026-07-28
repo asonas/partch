@@ -110,4 +110,38 @@ describe("Basic Oscillator v4 interface board silkscreen", () => {
     },
     INTERFACE_BOARD_RENDER_TIMEOUT,
   )
+
+  test(
+    "labels the rear-mounted J_POWER rails and keying notch on the bottom silkscreen",
+    async () => {
+      const circuitJson = await circuitJsonPromise
+      const powerId = pcbComponentIdOf(circuitJson, "J_POWER")
+      const powerTexts = silkscreenTexts(circuitJson).filter(
+        (text) =>
+          (text as { pcb_component_id?: string }).pcb_component_id === powerId &&
+          text.layer === "bottom",
+      )
+
+      expect(powerTexts.map((text) => text.text).sort()).toEqual([
+        "+12V",
+        "-12V",
+        "GND",
+      ])
+
+      // The IDC keying notch is drawn as a small rect on the odd-pin row
+      // side (south of the shroud body, which spans y 44.75..51.25).
+      const notchRects = circuitJson.filter(
+        (element) =>
+          element.type === "pcb_silkscreen_rect" &&
+          (element as { pcb_component_id?: string }).pcb_component_id ===
+            powerId &&
+          (element as { layer?: string }).layer === "bottom" &&
+          (element as { width: number }).width < 5 &&
+          (element as { center: { y: number } }).center.y < 44.75,
+      )
+
+      expect(notchRects).toHaveLength(1)
+    },
+    INTERFACE_BOARD_RENDER_TIMEOUT,
+  )
 })

@@ -57,7 +57,13 @@ export function EurorackPowerHeader(
             />
           ))}
           <silkscreenrect pcbX={0} pcbY={0} width="13.5mm" height="6.5mm" />
+          {/* IDC shroud keying notch: centered on the odd-pin row side
+              (KiCad IDC-Header convention), so a standard Eurorack ribbon
+              lands its red -12V stripe on the pin1/pin2 column. */}
+          <silkscreenrect pcbX={0} pcbY={-3.65} width="4mm" height="0.8mm" />
           <silkscreentext text="-12V" pcbX={-5.08} pcbY={-4.5} fontSize={1} />
+          <silkscreentext text="+12V" pcbX={5.08} pcbY={-4.5} fontSize={1} />
+          <silkscreentext text="GND" pcbX={0} pcbY={4.5} fontSize={1} />
         </footprint>
       }
       schPinArrangement={{
