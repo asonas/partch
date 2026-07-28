@@ -1,0 +1,31 @@
+{
+  "name": "basic-oscillator-v4-midi-card",
+  "description": "Isolated MIDI input + hardware thru daughter card plugged into the interface board from the rear via a 1x8 2.54mm socket.",
+  "connector": "1x8-2.54mm",
+  "pins": [
+    { "pin": 1, "net": "MIDI_IN_RING" },
+    { "pin": 2, "net": "MIDI_IN_TIP" },
+    { "pin": 3, "net": "MIDI_THRU_RING" },
+    { "pin": 4, "net": "MIDI_THRU_TIP" },
+    { "pin": 5, "net": "DGND" },
+    { "pin": 6, "net": "MIDI_RX" },
+    { "pin": 7, "net": "DGND" },
+    { "pin": 8, "net": "V3V3D" }
+  ],
+  "interfaceSocket": {
+    "layer": "bottom",
+    "pcbX": 5,
+    "pcbY": -20,
+    "pin1PcbX": -3.89,
+    "pitchMm": 2.54,
+    "axis": "x",
+    "note": "Horizontal row south of the Seed socket and east of the fixed USB test-point corridors (x=-10.8 / -5.9), so no socket signal ever crosses them and no buried lanes are needed."
+  },
+  "card": {
+    "widthMm": 36,
+    "heightMm": 18,
+    "layers": 2,
+    "headerGender": "male",
+    "note": "Card stands perpendicular to the interface board, extending toward the rear. Pin 1 of the card header corresponds to socket pin 1 (interface south end)."
+  }
+}

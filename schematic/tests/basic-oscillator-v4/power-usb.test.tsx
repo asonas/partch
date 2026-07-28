@@ -112,7 +112,7 @@ type ConductivePinPair = {
 
 function hasPowerPath(
   circuitJson: AnyCircuitElement[],
-  startNetName: string,
+  startNetName: string | { componentName: string; pinName: string },
   endNetName: string,
   conductivePinPairs: readonly ConductivePinPair[],
 ): boolean {
@@ -174,7 +174,16 @@ function hasPowerPath(
     }
   }
 
-  const start = nets.find(({ name }) => name === startNetName)?.source_net_id
+  const start =
+    typeof startNetName === "string"
+      ? nets.find(({ name }) => name === startNetName)?.source_net_id
+      : ports.find(
+          ({ name, source_component_id: sourceComponentId }) =>
+            name === startNetName.pinName &&
+            sourceComponentId ===
+              componentByName.get(startNetName.componentName)
+                ?.source_component_id,
+        )?.source_port_id
   const end = nets.find(({ name }) => name === endNetName)?.source_net_id
 
   if (!start || !end) return false
@@ -354,11 +363,10 @@ describe("Basic Oscillator v4 USB device port", () => {
     const pcbTraces = circuitJson.filter(
       (element): element is PcbTraceElement => element.type === "pcb_trace",
     )
-    for (const displayName of [
-      ".R_USB_CC1 > .pin2 to .U_USB_ESD > .GND",
-      ".R_USB_CC2 > .pin2 to .U_USB_ESD > .GND",
-      ".U_USB_ESD > .GND to .J_USB > .A1",
-    ]) {
+    // Only the ESD-to-shell ground link keeps a fixed two-via buried path;
+    // the CC links route freely now that the west half of the board is
+    // empty (their old pcbPath vias collided with autorouted VBUS routes).
+    for (const displayName of [".U_USB_ESD > .GND to .J_USB > .A1"]) {
       const sourceTraceId = sourceTraces.find(
         ({ display_name: name }) => name === displayName,
       )?.source_trace_id

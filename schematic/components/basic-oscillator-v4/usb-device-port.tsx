@@ -112,23 +112,19 @@ export function UsbDevicePort({
       />
       <trace from=".U_USB_ESD > .pin1" to="net.USB_D_P_CONN" />
       <trace from=".U_USB_ESD > .pin3" to="net.USB_D_N_CONN" />
+      {/* Since the MIDI block moved to its own card the west half of the
+          board is empty, so the CC ground links no longer need buried
+          detours; their old pcbPath vias were what VBUS routes kept
+          hitting. */}
       <trace
         displayName=".R_USB_CC1 > .pin2 to .U_USB_ESD > .GND"
         from=".R_USB_CC1 > .pin2"
         to=".U_USB_ESD > .GND"
-        pcbPath={[
-          { x: 1.2, y: -0.3, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: 4.6, y: -0.3, via: true, fromLayer: "bottom", toLayer: "top" },
-        ]}
       />
       <trace
         displayName=".R_USB_CC2 > .pin2 to .U_USB_ESD > .GND"
         from=".R_USB_CC2 > .pin2"
         to=".U_USB_ESD > .GND"
-        pcbPath={[
-          { x: 3.2, y: -2.2, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: 1.4, y: -2.2, via: true, fromLayer: "bottom", toLayer: "top" },
-        ]}
       />
       <trace
         displayName=".U_USB_ESD > .GND to .J_USB > .A1"

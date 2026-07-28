@@ -18,6 +18,13 @@ const PASSIVE_PARTS = {
   r470: { jlcpcb: ["C23162"] },
 }
 
+/**
+ * Isolated MIDI input (H11L1) + hardware thru (74HC04 buffer, MOSFET sink,
+ * 3.3V Type A source resistors). Laid out for the dedicated MIDI daughter
+ * card: isolated input parts sit at the west end near card pins 1-2, logic
+ * and the thru driver spread east. No buried-lane pcbPaths are needed here
+ * because the card has no fixed hole fields to cross.
+ */
 export function MidiInAndHardwareThru({
   pcbX,
   pcbY,
@@ -27,8 +34,8 @@ export function MidiInAndHardwareThru({
       <H11L1S_TA_
         name="U_MIDI_OPTO"
         layer="top"
-        pcbX={-1}
-        pcbY={0}
+        pcbX={-8}
+        pcbY={2}
         schX={0}
         schY={0}
       />
@@ -38,20 +45,16 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.r220}
         layer="top"
-        pcbX={-2.3}
-        pcbY={-8.5}
-        pcbRotation={90}
+        pcbX={-13.9}
+        pcbY={-2}
         schX={-6}
         schY={-1}
       />
-      {/* Horizontal, in the pocket between the MIDI_IN_TIP (y=-14.8) and
-          MIDI_IN_RING (y=-17.33) buried lanes so neither lane's surfacing
-          via can land on a diode pad. */}
       <A_1N4148WS
         name="D_MIDI_IN_REVERSE"
         layer="top"
-        pcbX={1.2}
-        pcbY={-8.07}
+        pcbX={-14.3}
+        pcbY={2}
         pcbRotation={0}
         schX={-3}
         schY={-3}
@@ -62,9 +65,8 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.r470}
         layer="top"
-        pcbX={-1.6}
-        pcbY={7.5}
-        pcbRotation={90}
+        pcbX={-2.3}
+        pcbY={6}
         schX={4}
         schY={-1}
       />
@@ -74,18 +76,16 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.c100n}
         layer="top"
-        pcbX={-1.6}
-        pcbY={10.5}
-        pcbRotation={90}
+        pcbX={-2.3}
+        pcbY={3}
         schX={1}
         schY={-4}
       />
       <A_74HC04D
         name="U_MIDI_THRU"
         layer="top"
-        pcbX={14.5}
-        pcbY={0}
-        pcbRotation={90}
+        pcbX={4.5}
+        pcbY={4}
         schX={10}
         schY={0}
       />
@@ -95,8 +95,8 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.c100n}
         layer="top"
-        pcbX={18.5}
-        pcbY={-7}
+        pcbX={3.5}
+        pcbY={-2}
         schX={12}
         schY={-4}
       />
@@ -109,8 +109,8 @@ export function MidiInAndHardwareThru({
           footprint="0805"
           supplierPartNumbers={PASSIVE_PARTS.r130_0805}
           layer="top"
-          pcbX={15.8 + ((index - 1) % 2) * 3.6}
-          pcbY={21 + Math.floor((index - 1) / 2) * 3.5}
+          pcbX={12.5 + ((index - 1) % 2) * 3.5}
+          pcbY={2.5 + Math.floor((index - 1) / 2) * 4}
           pcbRotation={90}
           schX={18}
           schY={4 + index}
@@ -122,17 +122,16 @@ export function MidiInAndHardwareThru({
         footprint="1206"
         supplierPartNumbers={PASSIVE_PARTS.r10_1206}
         layer="top"
-        pcbX={14.5}
-        pcbY={12}
+        pcbX={13.2}
+        pcbY={-3}
         schX={18}
         schY={0}
       />
       <AO3400A
         name="Q_MIDI_THRU_SINK"
         layer="top"
-        pcbX={14.5}
-        pcbY={8}
-        pcbRotation={90}
+        pcbX={9}
+        pcbY={-2}
         schX={14}
         schY={0}
       />
@@ -142,8 +141,8 @@ export function MidiInAndHardwareThru({
         footprint="0603"
         supplierPartNumbers={PASSIVE_PARTS.r100k}
         layer="top"
-        pcbX={18.5}
-        pcbY={8}
+        pcbX={9}
+        pcbY={-4.6}
         schX={14}
         schY={-4}
       />
@@ -162,10 +161,6 @@ export function MidiInAndHardwareThru({
         displayName=".U_MIDI_OPTO > .VCC to .U_MIDI_THRU > .VCC"
         from=".U_MIDI_OPTO > .VCC"
         to=".U_MIDI_THRU > .VCC"
-        pcbPath={[
-          { x: 3.5, y: 5.84, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: 10.3, y: 5.84, via: true, fromLayer: "bottom", toLayer: "top" },
-        ]}
       />
       <trace
         displayName=".U_MIDI_THRU > .VCC to .R_MIDI_THRU_SOURCE_1 > .pin1"
@@ -176,10 +171,6 @@ export function MidiInAndHardwareThru({
         displayName=".U_MIDI_OPTO > .GND to .U_MIDI_THRU > .GND"
         from=".U_MIDI_OPTO > .GND"
         to=".U_MIDI_THRU > .GND"
-        pcbPath={[
-          { x: 3.5, y: 3.3, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: 10.3, y: 3.3, via: true, fromLayer: "bottom", toLayer: "top" },
-        ]}
       />
       <trace
         displayName=".U_MIDI_THRU > .GND to .C_MIDI_THRU_DECOUPLE > .pin2"
@@ -205,10 +196,6 @@ export function MidiInAndHardwareThru({
         displayName=".U_MIDI_OPTO > .VO to .U_MIDI_THRU > .1A"
         from=".U_MIDI_OPTO > .VO"
         to=".U_MIDI_THRU > .1A"
-        pcbPath={[
-          { x: 3.5, y: 0.76, via: true, fromLayer: "top", toLayer: "bottom" },
-          { x: 10.3, y: 0.76, via: true, fromLayer: "bottom", toLayer: "top" },
-        ]}
       />
 
       <trace from=".U_MIDI_THRU > .1Y" to=".U_MIDI_THRU > .2A" />
@@ -230,8 +217,7 @@ export function MidiInAndHardwareThru({
         to="net.MIDI_THRU_RING"
       />
       {/* The 3.3V feed is daisy-chained with direct traces instead of a
-          net: net-backed groups get an extra autorouted bridge across the
-          isolation gap that keeps colliding with the fixed USB corridor. */}
+          net so the supply topology stays explicit and testable. */}
       <trace
         displayName=".R_MIDI_THRU_SOURCE_1 > .pin1 to .R_MIDI_THRU_SOURCE_2 > .pin1"
         from=".R_MIDI_THRU_SOURCE_1 > .pin1"

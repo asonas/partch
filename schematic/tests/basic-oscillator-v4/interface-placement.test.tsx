@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test"
 import type { AnyCircuitElement } from "tscircuit"
 import BasicOscillatorV4InterfaceBoard from "../../basic-oscillator-v4-interface-pcb.circuit"
+import { courtyardBounds, courtyardOverlap } from "./circuit-json-helpers"
 import { renderCircuit } from "./render-circuit"
 
 const INTERFACE_BOARD_RENDER_TIMEOUT = 120_000
@@ -25,31 +26,22 @@ type PcbComponentOutsideBoardErrorElement = AnyCircuitElement & {
   message?: string
 }
 
-type PcbCourtyardRectElement = AnyCircuitElement & {
-  type: "pcb_courtyard_rect"
+type PcbCopperElement = AnyCircuitElement & {
+  type: "pcb_plated_hole" | "pcb_smtpad"
   pcb_component_id: string
-  center: { x: number; y: number }
-  width: number
-  height: number
+  x: number
+  y: number
+  outer_diameter?: number
+  outer_width?: number
+  outer_height?: number
+  width?: number
+  height?: number
 }
 
-type PcbCourtyardOutlineElement = AnyCircuitElement & {
-  type: "pcb_courtyard_outline"
-  pcb_component_id: string
-  outline: Array<{ x: number; y: number }>
-}
-
-type CourtyardBounds = {
-  minX: number
-  maxX: number
-  minY: number
-  maxY: number
-}
-
-function courtyardBounds(
+function pcbComponentId(
   circuitJson: AnyCircuitElement[],
   name: string,
-): CourtyardBounds {
+): string {
   const sourceComponent = circuitJson.find(
     (element): element is SourceComponentElement =>
       element.type === "source_component" && element.name === name,
@@ -59,51 +51,12 @@ function courtyardBounds(
       element.type === "pcb_component" &&
       element.source_component_id === sourceComponent?.source_component_id,
   )
-  const courtyardRect = circuitJson.find(
-    (element): element is PcbCourtyardRectElement =>
-      element.type === "pcb_courtyard_rect" &&
-      element.pcb_component_id === pcbComponent?.pcb_component_id,
-  )
 
-  if (courtyardRect) {
-    return {
-      minX: courtyardRect.center.x - courtyardRect.width / 2,
-      maxX: courtyardRect.center.x + courtyardRect.width / 2,
-      minY: courtyardRect.center.y - courtyardRect.height / 2,
-      maxY: courtyardRect.center.y + courtyardRect.height / 2,
-    }
+  if (!pcbComponent) {
+    throw new Error(`${name} PCB component was not rendered`)
   }
 
-  const courtyardOutline = circuitJson.find(
-    (element): element is PcbCourtyardOutlineElement =>
-      element.type === "pcb_courtyard_outline" &&
-      element.pcb_component_id === pcbComponent?.pcb_component_id,
-  )
-
-  if (!courtyardOutline || courtyardOutline.outline.length === 0) {
-    throw new Error(`${name} courtyard was not rendered`)
-  }
-
-  return courtyardOutline.outline.reduce<CourtyardBounds>(
-    (bounds, point) => ({
-      minX: Math.min(bounds.minX, point.x),
-      maxX: Math.max(bounds.maxX, point.x),
-      minY: Math.min(bounds.minY, point.y),
-      maxY: Math.max(bounds.maxY, point.y),
-    }),
-    {
-      minX: Number.POSITIVE_INFINITY,
-      maxX: Number.NEGATIVE_INFINITY,
-      minY: Number.POSITIVE_INFINITY,
-      maxY: Number.NEGATIVE_INFINITY,
-    },
-  )
-}
-
-function courtyardOverlap(a: CourtyardBounds, b: CourtyardBounds): number {
-  const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX)
-  const overlapY = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY)
-  return Math.min(overlapX, overlapY)
+  return pcbComponent.pcb_component_id
 }
 
 function componentCenter(
@@ -161,46 +114,65 @@ describe("Basic Oscillator v4 interface board placement", () => {
   )
 
   test(
-    "keeps the MIDI THRU source resistor courtyards from overlapping each other",
+    "keeps the MIDI card socket body clear of every other component's copper",
     async () => {
       const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
-      const names = [
-        "R_MIDI_THRU_SOURCE_1",
-        "R_MIDI_THRU_SOURCE_2",
-        "R_MIDI_THRU_SOURCE_3",
-        "R_MIDI_THRU_SOURCE_4",
-      ]
-      const bounds = names.map((name) => courtyardBounds(circuitJson, name))
-      const collisions: string[] = []
-
-      for (let left = 0; left < names.length; left += 1) {
-        for (let right = left + 1; right < names.length; right += 1) {
-          const overlap = courtyardOverlap(bounds[left]!, bounds[right]!)
-
-          if (overlap > 0) {
-            collisions.push(
-              `${names[left]} vs ${names[right]}: overlap ${overlap.toFixed(2)}mm`,
-            )
-          }
-        }
-      }
-
-      expect(collisions).toEqual([])
-    },
-    INTERFACE_BOARD_RENDER_TIMEOUT,
-  )
-
-  test(
-    "keeps the MIDI input resistor and reverse diode courtyards separate",
-    async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
-      const resistor = courtyardBounds(circuitJson, "R_MIDI_IN")
-      const reverseDiode = courtyardBounds(
-        circuitJson,
-        "D_MIDI_IN_REVERSE",
+      const socket = courtyardBounds(circuitJson, "J_MIDI_CARD")
+      const socketComponentId = pcbComponentId(circuitJson, "J_MIDI_CARD")
+      const nameByPcbComponentId = new Map(
+        circuitJson
+          .filter(
+            (element): element is PcbComponentElement =>
+              element.type === "pcb_component",
+          )
+          .map((pcbComponent) => [
+            pcbComponent.pcb_component_id,
+            circuitJson.find(
+              (element): element is SourceComponentElement =>
+                element.type === "source_component" &&
+                element.source_component_id ===
+                  pcbComponent.source_component_id,
+            )?.name ?? pcbComponent.pcb_component_id,
+          ]),
       )
 
-      expect(courtyardOverlap(resistor, reverseDiode)).toBeLessThanOrEqual(0)
+      // Neither THT connector renders a courtyard, so compare the socket
+      // body against the real copper of every other component.
+      const foreignCopper = circuitJson.filter(
+        (element): element is PcbCopperElement =>
+          (element.type === "pcb_plated_hole" ||
+            element.type === "pcb_smtpad") &&
+          (element as { pcb_component_id?: string }).pcb_component_id !==
+            undefined &&
+          (element as { pcb_component_id: string }).pcb_component_id !==
+            socketComponentId,
+      )
+
+      const collisions = foreignCopper
+        .filter((copper) => {
+          const halfWidth =
+            (copper.outer_diameter ??
+              copper.outer_width ??
+              copper.width ??
+              0) / 2
+          const halfHeight =
+            (copper.outer_diameter ??
+              copper.outer_height ??
+              copper.height ??
+              0) / 2
+          return (
+            copper.x + halfWidth > socket.minX &&
+            copper.x - halfWidth < socket.maxX &&
+            copper.y + halfHeight > socket.minY &&
+            copper.y - halfHeight < socket.maxY
+          )
+        })
+        .map(
+          (copper) =>
+            `${nameByPcbComponentId.get(copper.pcb_component_id)} copper at (${copper.x}, ${copper.y})`,
+        )
+
+      expect(collisions).toEqual([])
     },
     INTERFACE_BOARD_RENDER_TIMEOUT,
   )
