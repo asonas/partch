@@ -41,6 +41,17 @@ type PcbSilkscreenCircleElement = AnyCircuitElement & {
   center: { x: number; y: number }
 }
 
+type PcbPlatedHoleElement = AnyCircuitElement & {
+  type: "pcb_plated_hole"
+  pcb_component_id: string
+  shape: string
+  x: number
+  y: number
+  outer_diameter?: number
+  outer_width?: number
+  outer_height?: number
+}
+
 type PcbComponentOutsideBoardErrorElement = AnyCircuitElement & {
   type: "pcb_component_outside_board_error"
 }
@@ -234,6 +245,97 @@ describe("Basic Oscillator v4 panel board", () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
 
     expect(sourceTraceNotConnectedErrors(circuitJson)).toHaveLength(0)
+  })
+
+  test("mounts every potentiometer terminals-down so the center detent points to 12 o'clock", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const pcbComponentIdByName = new Map(
+      sourceChipComponents(circuitJson).flatMap((source) =>
+        pcbComponents(circuitJson)
+          .filter(
+            (pcb) => pcb.source_component_id === source.source_component_id,
+          )
+          .map((pcb) => [source.name, (pcb as { pcb_component_id?: string }).pcb_component_id] as const),
+      ),
+    )
+    const platedHoles = circuitJson.filter(
+      (element): element is PcbPlatedHoleElement =>
+        element.type === "pcb_plated_hole",
+    )
+
+    for (const name of ["VR1", "VR2", "VR3", "VR4"]) {
+      const holes = platedHoles.filter(
+        (hole) => hole.pcb_component_id === pcbComponentIdByName.get(name),
+      )
+      const terminalHoles = holes.filter((hole) => hole.shape === "circle")
+      const frameHoles = holes.filter((hole) => hole.shape !== "circle")
+
+      expect(terminalHoles).toHaveLength(3)
+      expect(frameHoles).toHaveLength(2)
+
+      const terminalYs = terminalHoles.map((hole) => hole.y)
+      const frameYs = frameHoles.map((hole) => hole.y)
+
+      // Terminals form one horizontal row (RK09D terminal row).
+      expect(Math.max(...terminalYs) - Math.min(...terminalYs)).toBeLessThan(
+        0.01,
+      )
+      // The terminal row sits south of both snap-in frame legs.
+      expect(Math.max(...terminalYs)).toBeLessThan(Math.min(...frameYs))
+    }
+  })
+
+  test("keeps potentiometer copper clear of the J_PANEL socket housing", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const pcbComponentIdByName = new Map(
+      sourceChipComponents(circuitJson).flatMap((source) =>
+        pcbComponents(circuitJson)
+          .filter(
+            (pcb) => pcb.source_component_id === source.source_component_id,
+          )
+          .map((pcb) => [source.name, (pcb as { pcb_component_id?: string }).pcb_component_id] as const),
+      ),
+    )
+    const platedHoles = circuitJson.filter(
+      (element): element is PcbPlatedHoleElement =>
+        element.type === "pcb_plated_hole",
+    )
+    const socketHoles = platedHoles.filter(
+      (hole) => hole.pcb_component_id === pcbComponentIdByName.get("J_PANEL_female"),
+    )
+
+    expect(socketHoles).toHaveLength(24)
+
+    // The 2x12 socket housing overhangs the end pins by half a pitch.
+    const housingOverhang = 1.27
+    const housing = {
+      minX: Math.min(...socketHoles.map((hole) => hole.x)) - housingOverhang,
+      maxX: Math.max(...socketHoles.map((hole) => hole.x)) + housingOverhang,
+      minY: Math.min(...socketHoles.map((hole) => hole.y)) - housingOverhang,
+      maxY: Math.max(...socketHoles.map((hole) => hole.y)) + housingOverhang,
+    }
+
+    const intrusions: string[] = []
+    for (const name of ["VR1", "VR2", "VR3", "VR4"]) {
+      const holes = platedHoles.filter(
+        (hole) => hole.pcb_component_id === pcbComponentIdByName.get(name),
+      )
+      expect(holes).toHaveLength(5)
+      for (const hole of holes) {
+        const halfWidth = (hole.outer_diameter ?? hole.outer_width ?? 0) / 2
+        const halfHeight = (hole.outer_diameter ?? hole.outer_height ?? 0) / 2
+        const overlaps =
+          hole.x + halfWidth > housing.minX &&
+          hole.x - halfWidth < housing.maxX &&
+          hole.y + halfHeight > housing.minY &&
+          hole.y - halfHeight < housing.maxY
+        if (overlaps) {
+          intrusions.push(`${name} hole at (${hole.x}, ${hole.y})`)
+        }
+      }
+    }
+
+    expect(intrusions).toEqual([])
   })
 
   test("keeps mounting, silkscreen, and functional placement bands on the panel", async () => {

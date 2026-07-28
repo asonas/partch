@@ -10,10 +10,15 @@ export default function BasicOscillatorV4PanelBoard(): ReactElement {
   return (
     <board width="39mm" height="110mm" layers={2}>
       <net name="MIDI_IN_SLEEVE" />
-      <PotRK09 name="VR1" pcbX={-9} pcbY={35} />
-      <PotRK09 name="VR2" pcbX={9} pcbY={35} />
-      <PotRK09 name="VR3" pcbX={-9} pcbY={15} />
-      <PotRK09 name="VR4" pcbX={9} pcbY={15} />
+      {/* pcbRotation 90 puts the RK09D terminal row at the bottom, which is
+          the datasheet mounting orientation that lands the center detent at
+          12 o'clock. The lower row sits at y=24 so the rotated snap-in frame
+          legs and terminal pads stay clear of the J_PANEL socket housing
+          (holes bbox + 1.27mm = y up to 15.24). */}
+      <PotRK09 name="VR1" pcbX={-9} pcbY={40} pcbRotation={90} />
+      <PotRK09 name="VR2" pcbX={9} pcbY={40} pcbRotation={90} />
+      <PotRK09 name="VR3" pcbX={-9} pcbY={24} pcbRotation={90} />
+      <PotRK09 name="VR4" pcbX={9} pcbY={24} pcbRotation={90} />
       <Thonkiconn name="J_MIDI_IN" pcbX={-9} pcbY={-12} label="MIDI IN" />
       <Thonkiconn name="J_MIDI_THRU" pcbX={9} pcbY={-12} label="MIDI THRU" />
       <Thonkiconn name="J_AUDIO_OUT" pcbX={0} pcbY={-34} label="AUDIO OUT" />
@@ -40,10 +45,10 @@ export default function BasicOscillatorV4PanelBoard(): ReactElement {
         schX={0}
         schY={0}
       />
-      <silkscreentext text="POT 1" pcbX={-9} pcbY={42} fontSize={1.2} layer="top" />
-      <silkscreentext text="POT 2" pcbX={9} pcbY={42} fontSize={1.2} layer="top" />
-      <silkscreentext text="POT 3" pcbX={-9} pcbY={22} fontSize={1.2} layer="top" />
-      <silkscreentext text="POT 4" pcbX={9} pcbY={22} fontSize={1.2} layer="top" />
+      <silkscreentext text="POT 1" pcbX={-9} pcbY={45.5} fontSize={1.2} layer="top" />
+      <silkscreentext text="POT 2" pcbX={9} pcbY={45.5} fontSize={1.2} layer="top" />
+      <silkscreentext text="POT 3" pcbX={-9} pcbY={29.5} fontSize={1.2} layer="top" />
+      <silkscreentext text="POT 4" pcbX={9} pcbY={29.5} fontSize={1.2} layer="top" />
       <silkscreentext text="USB" pcbX={-8} pcbY={-43.8} fontSize={1.2} layer="top" />
       <silkscreentext text="STATUS" pcbX={10} pcbY={-44.5} fontSize={1.2} layer="top" />
       <silkscreencircle
