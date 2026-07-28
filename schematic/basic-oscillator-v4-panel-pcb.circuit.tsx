@@ -19,9 +19,14 @@ export default function BasicOscillatorV4PanelBoard(): ReactElement {
       <PotRK09 name="VR2" pcbX={9} pcbY={40} pcbRotation={90} />
       <PotRK09 name="VR3" pcbX={-9} pcbY={24} pcbRotation={90} />
       <PotRK09 name="VR4" pcbX={9} pcbY={24} pcbRotation={90} />
-      <Thonkiconn name="J_MIDI_IN" pcbX={-9} pcbY={-12} label="MIDI IN" />
-      <Thonkiconn name="J_MIDI_THRU" pcbX={9} pcbY={-12} label="MIDI THRU" />
-      <Thonkiconn name="J_AUDIO_OUT" pcbX={0} pcbY={-34} label="AUDIO OUT" />
+      {/* Jack columns sit at +-7.5 so the 9mm-wide right-column bodies stay
+          clear of the J_PANEL socket solder joints (pad edge at x=12.88). */}
+      <Thonkiconn name="J_MIDI_IN" pcbX={-7.5} pcbY={-12} label="MIDI IN" />
+      <Thonkiconn name="J_MIDI_THRU" pcbX={7.5} pcbY={-12} label="MIDI THRU" />
+      {/* Separate L/R mono jacks (T=signal, S=GND, ring left open) so a TS
+          patch cable cannot short the other channel to ground. */}
+      <Thonkiconn name="J_AUDIO_L" pcbX={-7.5} pcbY={-34} label="AUDIO L" />
+      <Thonkiconn name="J_AUDIO_R" pcbX={7.5} pcbY={-34} label="AUDIO R" />
       <cutout
         name="USB_OPENING"
         shape="rect"
@@ -76,16 +81,16 @@ export default function BasicOscillatorV4PanelBoard(): ReactElement {
       <trace from=".J_PANEL_female > .MIDI_IN_RING" to=".J_MIDI_IN > .R" />
       <trace from=".J_PANEL_female > .MIDI_THRU_TIP" to=".J_MIDI_THRU > .T" />
       <trace from=".J_PANEL_female > .MIDI_THRU_RING" to=".J_MIDI_THRU > .R" />
-      <trace from=".J_PANEL_female > .AUDIO_OUT_L" to=".J_AUDIO_OUT > .T" />
-      <trace from=".J_PANEL_female > .AUDIO_OUT_R" to=".J_AUDIO_OUT > .R" />
+      <trace from=".J_PANEL_female > .AUDIO_OUT_L" to=".J_AUDIO_L > .T" />
+      <trace from=".J_PANEL_female > .AUDIO_OUT_R" to=".J_AUDIO_R > .T" />
       <trace from=".J_PANEL_female > .STATUS_LED" to=".LED_STATUS > .ANODE" />
       <trace from=".J_PANEL_female > .pin11" to=".J_MIDI_THRU > .S" />
       <trace from=".J_PANEL_female > .pin13" to=".LED_STATUS > .CATHODE" />
       <trace from=".J_PANEL_female > .pin15" to=".J_MIDI_THRU > .S" />
       <trace from=".J_PANEL_female > .pin17" to=".LED_STATUS > .CATHODE" />
       <trace from=".J_PANEL_female > .pin23" to=".LED_STATUS > .CATHODE" />
-      <trace from=".J_PANEL_female > .pin19" to=".J_AUDIO_OUT > .S" />
-      <trace from=".J_PANEL_female > .pin21" to=".J_AUDIO_OUT > .S" />
+      <trace from=".J_PANEL_female > .pin19" to=".J_AUDIO_L > .S" />
+      <trace from=".J_PANEL_female > .pin21" to=".J_AUDIO_R > .S" />
       <trace from=".J_MIDI_IN > .S" to="net.MIDI_IN_SLEEVE" />
     </board>
   )

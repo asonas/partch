@@ -154,8 +154,8 @@ describe("Basic Oscillator v4 panel board", () => {
     expect(board!.num_layers).toBe(2)
     expect(componentNames(circuitJson, /^VR[1-4]$/)).toHaveLength(4)
     expect(
-      componentNames(circuitJson, /^J_(MIDI_IN|MIDI_THRU|AUDIO_OUT)$/),
-    ).toHaveLength(3)
+      componentNames(circuitJson, /^J_(MIDI_IN|MIDI_THRU|AUDIO_L|AUDIO_R)$/),
+    ).toHaveLength(4)
     expect(componentNames(circuitJson, /^LED_STATUS$/)).toHaveLength(1)
     expect(componentNames(circuitJson, /^J_PANEL_(female|male)$/)).toEqual([
       "J_PANEL_female",
@@ -169,7 +169,8 @@ describe("Basic Oscillator v4 panel board", () => {
       circuitJson.filter((element) => element.type === "pcb_smtpad"),
     ).toHaveLength(0)
     expect(componentNames(circuitJson, /.*/).sort()).toEqual([
-      "J_AUDIO_OUT",
+      "J_AUDIO_L",
+      "J_AUDIO_R",
       "J_MIDI_IN",
       "J_MIDI_THRU",
       "J_PANEL_female",
@@ -220,16 +221,16 @@ describe("Basic Oscillator v4 panel board", () => {
         ".J_PANEL_female > .MIDI_IN_RING to .J_MIDI_IN > .R",
         ".J_PANEL_female > .MIDI_THRU_TIP to .J_MIDI_THRU > .T",
         ".J_PANEL_female > .MIDI_THRU_RING to .J_MIDI_THRU > .R",
-        ".J_PANEL_female > .AUDIO_OUT_L to .J_AUDIO_OUT > .T",
-        ".J_PANEL_female > .AUDIO_OUT_R to .J_AUDIO_OUT > .R",
+        ".J_PANEL_female > .AUDIO_OUT_L to .J_AUDIO_L > .T",
+        ".J_PANEL_female > .AUDIO_OUT_R to .J_AUDIO_R > .T",
         ".J_PANEL_female > .STATUS_LED to .LED_STATUS > .ANODE",
         ".J_PANEL_female > .pin11 to .J_MIDI_THRU > .S",
         ".J_PANEL_female > .pin13 to .LED_STATUS > .CATHODE",
         ".J_PANEL_female > .pin15 to .J_MIDI_THRU > .S",
         ".J_PANEL_female > .pin17 to .LED_STATUS > .CATHODE",
         ".J_PANEL_female > .pin23 to .LED_STATUS > .CATHODE",
-        ".J_PANEL_female > .pin19 to .J_AUDIO_OUT > .S",
-        ".J_PANEL_female > .pin21 to .J_AUDIO_OUT > .S",
+        ".J_PANEL_female > .pin19 to .J_AUDIO_L > .S",
+        ".J_PANEL_female > .pin21 to .J_AUDIO_R > .S",
         ".J_MIDI_IN > .S to net.MIDI_IN_SLEEVE",
       ]),
     )
@@ -338,6 +339,62 @@ describe("Basic Oscillator v4 panel board", () => {
     expect(intrusions).toEqual([])
   })
 
+  test("keeps jack bodies clear of the J_PANEL socket solder joints", async () => {
+    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const pcbComponentIdByName = new Map(
+      sourceChipComponents(circuitJson).flatMap((source) =>
+        pcbComponents(circuitJson)
+          .filter(
+            (pcb) => pcb.source_component_id === source.source_component_id,
+          )
+          .map((pcb) => [source.name, (pcb as { pcb_component_id?: string }).pcb_component_id] as const),
+      ),
+    )
+    const socketHoles = circuitJson.filter(
+      (element): element is PcbPlatedHoleElement =>
+        element.type === "pcb_plated_hole" &&
+        element.pcb_component_id === pcbComponentIdByName.get("J_PANEL_female"),
+    )
+    const jackBodies = circuitJson.filter(
+      (element): element is AnyCircuitElement & {
+        type: "pcb_silkscreen_rect"
+        pcb_component_id: string
+        center: { x: number; y: number }
+        width: number
+        height: number
+      } =>
+        element.type === "pcb_silkscreen_rect" &&
+        ["J_MIDI_IN", "J_MIDI_THRU", "J_AUDIO_L", "J_AUDIO_R"].some(
+          (name) =>
+            (element as { pcb_component_id?: string }).pcb_component_id ===
+            pcbComponentIdByName.get(name),
+        ),
+    )
+
+    expect(jackBodies).toHaveLength(4)
+
+    // The socket pins protrude and are soldered on the jack (top) side, so
+    // the jack body outline must not reach any socket pad.
+    const collisions: string[] = []
+    for (const body of jackBodies) {
+      for (const hole of socketHoles) {
+        const padRadius = (hole.outer_diameter ?? 0) / 2
+        const overlaps =
+          hole.x + padRadius > body.center.x - body.width / 2 &&
+          hole.x - padRadius < body.center.x + body.width / 2 &&
+          hole.y + padRadius > body.center.y - body.height / 2 &&
+          hole.y - padRadius < body.center.y + body.height / 2
+        if (overlaps) {
+          collisions.push(
+            `jack body at (${body.center.x}, ${body.center.y}) vs socket pad (${hole.x}, ${hole.y})`,
+          )
+        }
+      }
+    }
+
+    expect(collisions).toEqual([])
+  })
+
   test("keeps mounting, silkscreen, and functional placement bands on the panel", async () => {
     const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
     const componentNameById = new Map(
@@ -365,7 +422,8 @@ describe("Basic Oscillator v4 panel board", () => {
         "POT 4",
         "MIDI IN",
         "MIDI THRU",
-        "AUDIO OUT",
+        "AUDIO L",
+        "AUDIO R",
         "USB",
         "STATUS",
       ]),
@@ -379,9 +437,9 @@ describe("Basic Oscillator v4 panel board", () => {
       componentYByName.get("J_MIDI_IN")!,
     )
     expect(componentYByName.get("J_MIDI_IN")).toBeGreaterThan(
-      componentYByName.get("J_AUDIO_OUT")!,
+      componentYByName.get("J_AUDIO_L")!,
     )
-    expect(componentYByName.get("J_AUDIO_OUT")).toBeGreaterThan(
+    expect(componentYByName.get("J_AUDIO_L")).toBeGreaterThan(
       componentYByName.get("LED_STATUS")!,
     )
     expect(componentOutsideBoardErrors(circuitJson)).toHaveLength(0)
