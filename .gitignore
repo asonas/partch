@@ -6,6 +6,7 @@ firmware/build/
 *.dis
 *.map
 .DS_Store
+docs/datasheets/
 schematic/node_modules/
 schematic/.tscircuit/
 

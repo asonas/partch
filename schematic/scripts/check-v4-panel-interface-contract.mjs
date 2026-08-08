@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 const defaultUrls = {
-  seed3: new URL("../../docs/datasheets/Seed3_pinout.csv", import.meta.url),
+  seed3: new URL("../contracts/seed3-pinout.csv", import.meta.url),
   contract: new URL(
     "../contracts/basic-oscillator-v4-panel-interface.json",
     import.meta.url,

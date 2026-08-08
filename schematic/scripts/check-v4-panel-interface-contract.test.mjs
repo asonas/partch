@@ -17,7 +17,7 @@ const fixtureUrls = {
     "../../docs/modules/basic-oscillator-v4-panel-interface.md",
     import.meta.url,
   ),
-  seed3: new URL("../../docs/datasheets/Seed3_pinout.csv", import.meta.url),
+  seed3: new URL("../contracts/seed3-pinout.csv", import.meta.url),
 }
 
 function temporaryFile(name, content) {
