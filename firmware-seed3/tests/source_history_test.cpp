@@ -35,6 +35,34 @@ bool treats_empty_and_newline_only_inputs_as_one_newline() {
   return true;
 }
 
+bool accepts_a_1024_byte_newline_terminated_c_string() {
+  SourceHistory history;
+  std::array<char, kMaxInputBytes + 1> input{};
+
+  input.fill('x');
+  input[kMaxInputBytes - 1] = '\n';
+  input[kMaxInputBytes] = '\0';
+  CHECK(history.append_success(input.data()));
+  CHECK_EQ(history.size(), kMaxInputBytes);
+  CHECK(history.source()[kMaxInputBytes - 1] == '\n');
+
+  return true;
+}
+
+bool rejects_a_c_string_longer_than_the_input_scan_limit() {
+  SourceHistory history;
+  std::array<char, kMaxInputBytes + 2> input{};
+
+  input.fill('x');
+  input[kMaxInputBytes - 1] = '\n';
+  input[kMaxInputBytes] = '\n';
+  input[kMaxInputBytes + 1] = '\0';
+  CHECK(!history.append_success(input.data()));
+  CHECK_EQ(history.size(), 0u);
+
+  return true;
+}
+
 bool rejects_an_input_over_the_input_size_limit_without_appending_it() {
   SourceHistory history;
   std::array<char, kMaxInputBytes + 1> input{};
@@ -113,6 +141,10 @@ int main() {
        appends_only_successful_inputs_with_one_trailing_newline},
       {"treats_empty_and_newline_only_inputs_as_one_newline",
        treats_empty_and_newline_only_inputs_as_one_newline},
+      {"accepts_a_1024_byte_newline_terminated_c_string",
+       accepts_a_1024_byte_newline_terminated_c_string},
+      {"rejects_a_c_string_longer_than_the_input_scan_limit",
+       rejects_a_c_string_longer_than_the_input_scan_limit},
       {"rejects_an_input_over_the_input_size_limit_without_appending_it",
        rejects_an_input_over_the_input_size_limit_without_appending_it},
       {"rejects_an_input_that_would_exceed_the_total_source_limit",

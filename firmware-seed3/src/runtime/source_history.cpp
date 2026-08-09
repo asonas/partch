@@ -35,8 +35,11 @@ bool SourceHistory::append_success(const char* input) {
   }
 
   std::size_t input_bytes = 0;
-  while (input[input_bytes] != '\0') {
+  while (input_bytes < kMaxInputBytes && input[input_bytes] != '\0') {
     ++input_bytes;
+  }
+  if (input[input_bytes] != '\0') {
+    return false;
   }
 
   return append_success(input, input_bytes);
