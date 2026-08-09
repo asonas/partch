@@ -2,8 +2,20 @@
 
 bool SourceHistory::append_success(const char* input,
                                    std::size_t input_bytes) {
-  if (input == nullptr || input_bytes > kMaxInputBytes ||
-      input_bytes + 1 > kMaxSourceBytes - source_bytes_) {
+  if (input == nullptr) {
+    return false;
+  }
+
+  while (input_bytes > 0 && input[input_bytes - 1] == '\n') {
+    --input_bytes;
+  }
+
+  if (input_bytes >= kMaxInputBytes) {
+    return false;
+  }
+
+  const std::size_t normalized_bytes = input_bytes + 1;
+  if (normalized_bytes > kMaxSourceBytes - source_bytes_) {
     return false;
   }
 
@@ -24,9 +36,6 @@ bool SourceHistory::append_success(const char* input) {
 
   std::size_t input_bytes = 0;
   while (input[input_bytes] != '\0') {
-    if (input_bytes == kMaxInputBytes) {
-      return false;
-    }
     ++input_bytes;
   }
 
