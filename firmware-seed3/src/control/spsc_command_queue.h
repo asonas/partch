@@ -61,6 +61,12 @@ class SpscCommandQueue {
            head_.load(std::memory_order_acquire);
   }
 
+  std::size_t available() const {
+    const std::size_t head = head_.load(std::memory_order_acquire);
+    const std::size_t tail = tail_.load(std::memory_order_acquire);
+    return Capacity - (head - tail);
+  }
+
  private:
   std::array<DspCommand, Capacity> commands_{};
   std::atomic<std::size_t> head_{0};
