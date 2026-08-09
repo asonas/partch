@@ -47,7 +47,8 @@ mise run seed3:flash
 | pin 19 AUDIO OUT R | Ring | オーディオインターフェース Line Input R |
 | pin 20 AGND | Sleeve | オーディオインターフェースのsignal ground/shield |
 
-音声信号のリターンにはAGND pin 20を使用し、DGND pin 40を音声信号の戻りとして使用しない。
+TRS Sleeveの音声信号リターンはpin 20 AGNDへ接続し、pin 40 DGNDへ直接戻さない。
+ただし、デジタルとアナログの基準電位を共有するため、Seed3 pin 40 DGNDとpin 20 AGNDはSeed3近傍の外部配線で接続する。
 
 ## 録音・測定方法
 
