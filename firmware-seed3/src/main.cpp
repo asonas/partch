@@ -3,6 +3,8 @@
 #include "control/dsp_command.h"
 #include "control/spsc_command_queue.h"
 
+#include <array>
+
 using daisy::AudioHandle;
 using daisy::DaisySeed;
 
@@ -32,6 +34,14 @@ int main() {
   hardware.StartAudio(AudioCallback);
 
 #if defined(PARTCH_SEED3_SELF_TEST)
+  const std::array<DspCommand, 3> self_test_commands = {
+      DspCommand{DspCommandType::SetParameter, DspState::kOscillatorNodeId,
+                 DspParameter::OutputEnabled, 1.0f},
+      DspCommand{DspCommandType::SetParameter, DspState::kOscillatorNodeId,
+                 DspParameter::Frequency, 880.0f},
+      DspCommand{DspCommandType::SetParameter, DspState::kOscillatorNodeId,
+                 DspParameter::Waveform, static_cast<float>(Waveform::Saw)},
+  };
   const uint32_t self_test_start = daisy::System::GetNow();
   bool self_test_enqueued = false;
 #endif
@@ -40,16 +50,7 @@ int main() {
 #if defined(PARTCH_SEED3_SELF_TEST)
     if (!self_test_enqueued &&
         daisy::System::GetNow() - self_test_start >= 5000) {
-      const bool enabled_queued = command_queue.push(
-          {DspCommandType::SetParameter, DspState::kOscillatorNodeId,
-           DspParameter::OutputEnabled, 1.0f});
-      const bool frequency_queued = enabled_queued && command_queue.push(
-          {DspCommandType::SetParameter, DspState::kOscillatorNodeId,
-           DspParameter::Frequency, 880.0f});
-      const bool waveform_queued = frequency_queued && command_queue.push(
-          {DspCommandType::SetParameter, DspState::kOscillatorNodeId,
-           DspParameter::Waveform, static_cast<float>(Waveform::Saw)});
-      self_test_enqueued = waveform_queued;
+      self_test_enqueued = command_queue.push_batch(self_test_commands);
     }
 #endif
   }

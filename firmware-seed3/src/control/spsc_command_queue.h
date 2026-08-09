@@ -13,14 +13,34 @@ class SpscCommandQueue {
 
  public:
   bool push(const DspCommand& command) {
-    const std::size_t head = head_.load(std::memory_order_relaxed);
-    const std::size_t tail = tail_.load(std::memory_order_acquire);
-    if (head - tail >= Capacity) {
+    return push_batch(&command, 1);
+  }
+
+  template <std::size_t BatchSize>
+  bool push_batch(const std::array<DspCommand, BatchSize>& commands) {
+    static_assert(BatchSize <= Capacity,
+                  "SpscCommandQueue batch must fit in the queue");
+    return push_batch(commands.data(), BatchSize);
+  }
+
+  bool push_batch(const DspCommand* commands, std::size_t count) {
+    if (count == 0) {
+      return true;
+    }
+    if (commands == nullptr || count > Capacity) {
       return false;
     }
 
-    commands_[head % Capacity] = command;
-    head_.store(head + 1, std::memory_order_release);
+    const std::size_t head = head_.load(std::memory_order_relaxed);
+    const std::size_t tail = tail_.load(std::memory_order_acquire);
+    if (head - tail > Capacity - count) {
+      return false;
+    }
+
+    for (std::size_t i = 0; i < count; ++i) {
+      commands_[(head + i) % Capacity] = commands[i];
+    }
+    head_.store(head + count, std::memory_order_release);
     return true;
   }
 

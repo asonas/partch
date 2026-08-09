@@ -2,6 +2,7 @@
 #include "control/dsp_command.h"
 #include "test_support.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -72,6 +73,22 @@ bool rejects_unsupported_parameter_without_mutating_state() {
   return true;
 }
 
+bool rejects_unknown_command_type_without_mutating_state() {
+  DspState state;
+  state.frequency_hz = 880.0f;
+  state.waveform = Waveform::Saw;
+  state.output_enabled = true;
+  const DspState before = state;
+  const DspCommand command = {
+      static_cast<DspCommandType>(255), DspState::kOscillatorNodeId,
+      DspParameter::Frequency, 1760.0f};
+
+  CHECK(!state.apply(command));
+  CHECK(std::memcmp(&state, &before, sizeof state) == 0);
+
+  return true;
+}
+
 bool rejects_invalid_values_without_mutating_state() {
   DspState state;
 
@@ -95,6 +112,31 @@ bool rejects_invalid_values_without_mutating_state() {
   return true;
 }
 
+bool applies_batch_at_one_audio_block_boundary() {
+  SpscCommandQueue<DspEngine::kCommandQueueCapacity> queue;
+  DspEngine engine(queue, 48000.0f);
+  const std::array<DspCommand, 3> batch = {
+      set_parameter(DspParameter::OutputEnabled, 1.0f),
+      set_parameter(DspParameter::Frequency, 880.0f),
+      set_parameter(DspParameter::Waveform, static_cast<float>(Waveform::Saw)),
+  };
+  float left[1] = {0.0f};
+  float right[1] = {0.0f};
+  float* output[] = {left, right};
+
+  CHECK(queue.push_batch(batch));
+  engine.process(output, 1);
+
+  CHECK_EQ(engine.state().frequency_hz, 880.0f);
+  CHECK_EQ(engine.state().waveform, Waveform::Saw);
+  CHECK(engine.state().output_enabled);
+  CHECK_EQ(engine.rejected_command_count(), 0u);
+  CHECK_EQ(left[0], right[0]);
+  CHECK(left[0] != 0.0f);
+
+  return true;
+}
+
 struct TestCase {
   const char* name;
   bool (*run)();
@@ -111,8 +153,12 @@ int main() {
        rejects_unknown_node_without_mutating_state},
       {"rejects_unsupported_parameter_without_mutating_state",
        rejects_unsupported_parameter_without_mutating_state},
+      {"rejects_unknown_command_type_without_mutating_state",
+       rejects_unknown_command_type_without_mutating_state},
       {"rejects_invalid_values_without_mutating_state",
        rejects_invalid_values_without_mutating_state},
+      {"applies_batch_at_one_audio_block_boundary",
+       applies_batch_at_one_audio_block_boundary},
   };
 
   int failures = 0;

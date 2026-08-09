@@ -1,6 +1,6 @@
 #include "dsp_engine.h"
 
-#include "daisysp.h"
+#include "Synthesis/oscillator.h"
 
 namespace {
 
