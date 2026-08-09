@@ -25,3 +25,17 @@ run = "cd schematic && npx --yes tsci dev"
 [tasks."schematic:build-kamon"]
 description = "Build kamon (Maru ni Sagari Fuji) panel gerbers for JLCPCB"
 run = "schematic/scripts/build-kamon-panel.sh"
+
+[tasks."seed3:deps"]
+run = "make -C lib/libDaisy && make -C lib/DaisySP"
+
+[tasks."seed3:build"]
+depends = ["seed3:deps"]
+run = "make -C firmware-seed3"
+
+[tasks."seed3:flash"]
+depends = ["seed3:build"]
+run = "make -C firmware-seed3 program-dfu"
+
+[tasks."seed3:test"]
+run = "make -C firmware-seed3/tests test"
