@@ -41,7 +41,13 @@ mise run seed3:flash
 
 ## 配線
 
-Seed3のAudio LとAudio Rをオーディオインターフェースへ接続する。3.5mmジャックを使う場合は左右信号とGNDを対応する端子へ接続し、スピーカーへ出力する。
+| Seed3基板端子 | 3.5mm TRS | 接続先 |
+| --- | --- | --- |
+| pin 18 AUDIO OUT L | Tip | オーディオインターフェース Line Input L |
+| pin 19 AUDIO OUT R | Ring | オーディオインターフェース Line Input R |
+| pin 20 AGND | Sleeve | オーディオインターフェースのsignal ground/shield |
+
+音声信号のリターンにはAGND pin 20を使用し、DGND pin 40を音声信号の戻りとして使用しない。
 
 ## 録音・測定方法
 
