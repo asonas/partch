@@ -6,3 +6,8 @@ SYSTEM_FILES_DIR = $(LIBDAISY_DIR)/core
 APP_TYPE = BOOT_NONE
 
 include $(SYSTEM_FILES_DIR)/Makefile
+
+# The pinned libDaisy core recipe prefixes the DFU VID with an extra comma.
+# Keep the dependency untouched and provide the correct Seed3 flash command.
+program-dfu:
+	dfu-util -a 0 -s $(FLASH_ADDRESS):leave -D $(BUILD_DIR)/$(TARGET_BIN) -d 0483:$(USBPID)

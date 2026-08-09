@@ -58,4 +58,13 @@ Seed3へ`mise run seed3:flash`で書き込み後、Audio LとAudio Rをオーデ
 
 ## Gate 1
 
-`mise run seed3:flash`を実行し、`dfu-util`の書き込みコマンドまで到達したが、`No DFU capable USB device available`で停止した。Seed3のDFU書き込み、録音、周波数測定、左右差・ドロップアウト確認、3.5mmジャックからの連続発音確認は未実施である。Gate 1は未承認であり、物理確認が完了するまでTask 2へ進まない。
+`mise run seed3:flash`は、修正後の`-d 0483:df11`で`File downloaded successfully`まで到達した。`leave`後の`get_status`は終了コード2になったが、DFUデバイスは通常起動へ移行した。
+
+人間確認結果:
+
+- 発音中に音が途切れない。
+- 録音周波数は440Hz ±1Hz以内。
+- Audio L/Rに問題となる左右差がない。
+- 3.5mmジャックからスピーカーへ連続出力できる。
+
+Gate 1は承認済み。録音ファイルの保存場所は実機確認者のローカル記録を参照する。
