@@ -30,8 +30,12 @@ run = "schematic/scripts/build-kamon-panel.sh"
 run = "make -C lib/libDaisy && make -C lib/DaisySP"
 
 [tasks."seed3:build"]
-depends = ["seed3:deps"]
+depends = ["seed3:deps", "seed3:mrubyc"]
 run = "make -C firmware-seed3"
+
+[tasks."seed3:mrubyc"]
+description = "Build the Seed3 mruby/c runtime library"
+run = "mise exec ruby@4.0.6 -- env MRUBY_CONFIG=firmware-seed3/picoruby/mrubyc-seed3.rb rake -f lib/picoruby/Rakefile"
 
 [tasks."seed3:flash"]
 depends = ["seed3:build"]

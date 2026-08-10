@@ -317,17 +317,17 @@ struct BytecodeEvalResult {
 };
 ```
 
-- [ ] **Step 1: バイトコード事前検証の失敗テストを書く**
+- [x] **Step 1: バイトコード事前検証の失敗テストを書く**
 
 Test short input, wrong magic, wrong version, oversized input, valid header, and command-limit rejection without linking the VM.
 
-- [ ] **Step 2: Redを確認する**
+- [x] **Step 2: Redを確認する**
 
 Run: `mise run seed3:test`
 
 Expected: FAIL because `MrubycRuntime` does not exist.
 
-- [ ] **Step 3: mruby/c最小ランタイムを実装する**
+- [x] **Step 3: mruby/c最小ランタイムを実装する**
 
 Initialize one statically owned mruby/c memory pool in SDRAM.
 For each evaluation:
@@ -339,7 +339,7 @@ For each evaluation:
 5. leave DSP commands staged until the caller commits;
 6. release the failed task and its VM-owned objects.
 
-- [ ] **Step 4: Partchのmruby/cバインディングを実装する**
+- [x] **Step 4: Partchのmruby/cバインディングを実装する**
 
 Register `Osc` and `Partch` with these rules:
 
@@ -352,7 +352,7 @@ all accepted calls stage DspCommand values
 no call touches DaisySP directly
 ```
 
-- [ ] **Step 5: 旧ランタイムを外してQSPIビルドを通す**
+- [x] **Step 5: 旧ランタイムを外してQSPIビルドを通す**
 
 Remove the mruby VM runtime and Seed3 PicoRuby port from the Makefile only after the mruby/c fixture runs.
 
@@ -365,7 +365,7 @@ mise run seed3:build
 
 Expected: host C++ tests PASS, QSPI XIP binary links, and the map file contains no old `PicoRubyRuntime` symbols.
 
-- [ ] **Step 6: コミットする**
+- [x] **Step 6: コミットする**
 
 ```bash
 git add firmware-seed3/src/runtime firmware-seed3/picoruby firmware-seed3/Makefile firmware-seed3/src/main.cpp firmware-seed3/tests/mrubyc_runtime_policy_test.cpp

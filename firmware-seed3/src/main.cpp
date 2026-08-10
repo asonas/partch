@@ -2,6 +2,8 @@
 #include "audio/dsp_engine.h"
 #include "control/dsp_command.h"
 #include "control/spsc_command_queue.h"
+#include "runtime/control_transaction.h"
+#include "runtime/mrubyc_runtime.h"
 
 #include <array>
 #include <cstdint>
@@ -20,6 +22,8 @@ namespace {
 DaisySeed hardware;
 SpscCommandQueue<DspEngine::kCommandQueueCapacity> command_queue;
 DspEngine dsp_engine(command_queue, 48000.0f);
+ControlTransaction ruby_transaction;
+MrubycRuntime ruby_runtime(ruby_transaction);
 
 void __attribute__((noinline, section(".sram_text"))) AudioCallback(
     AudioHandle::InputBuffer,
@@ -53,6 +57,8 @@ void CopySramText() {
 int main() {
   hardware.Configure();
   hardware.Init();
+  ruby_runtime.initialize();
+  ruby_runtime.discard();
   hardware.SetAudioSampleRate(daisy::SaiHandle::Config::SampleRate::SAI_48KHZ);
   hardware.SetAudioBlockSize(32);
 

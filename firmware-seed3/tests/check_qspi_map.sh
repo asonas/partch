@@ -54,6 +54,7 @@ function report_section(message, name, start, end) {
 }
 
 BEGIN {
+  qspi_origin = hex_value("0x90040000")
   reserved_start = hex_value("0x907e0000")
   reserved_end = hex_value("0x90800000")
   in_memory_map = 0
@@ -79,7 +80,9 @@ in_memory_map && $1 ~ /^\./ && is_hex($2) && is_hex($3) {
   section_start = hex_value($2)
   section_size = hex_value($3)
   section_end = section_start + section_size
-  if (section_size > 0 && section_end > reserved_start) {
+  if (section_size > 0 && section_start >= qspi_origin &&
+      section_start < reserved_end &&
+      section_end > reserved_start) {
     section_violation = 1
     report_section("allocated section reaches the bytecode-slot boundary", $1, section_start, section_end)
   }
@@ -154,7 +157,7 @@ END {
   if (!text_seen) {
     print "map check: .text output section was not found" > "/dev/stderr"
     failed = 1
-  } else if (text_start < hex_value("0x90040000")) {
+  } else if (text_start < qspi_origin) {
     printf "map check: .text starts below QSPI application origin: 0x%08x\n", text_start > "/dev/stderr"
     failed = 1
   }
