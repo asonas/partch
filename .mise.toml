@@ -43,3 +43,12 @@ run = "make -C firmware-seed3 program-boot"
 
 [tasks."seed3:test"]
 run = "make -C firmware-seed3/tests test"
+
+[tasks."seed3:host-test"]
+description = "Run the Seed3 host compiler tests"
+depends = ["seed3:host-compiler"]
+run = "mise exec ruby@4.0.6 -- ruby -I tools/partch-seed3/lib tools/partch-seed3/test/compiler_test.rb"
+
+[tasks."seed3:host-compiler"]
+description = "Build the pinned Seed3 mruby/c host compiler"
+run = "mise exec ruby@4.0.6 -- env MRUBY_CONFIG=firmware-seed3/picoruby/femtoruby-seed3.rb rake -f lib/picoruby/Rakefile"

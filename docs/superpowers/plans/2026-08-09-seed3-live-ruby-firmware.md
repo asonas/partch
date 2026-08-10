@@ -205,7 +205,7 @@ Define the host result type:
 BytecodeArtifact = Data.define(:bytes, :crc32, :source_path)
 ```
 
-- [ ] **Step 1: コンパイラ方針の失敗テストを書く**
+- [x] **Step 1: コンパイラ方針の失敗テストを書く**
 
 Test these cases with temporary files and a fake executable:
 
@@ -225,13 +225,13 @@ def test_rejects_payload_larger_than_32_kib
 end
 ```
 
-- [ ] **Step 2: Redを確認する**
+- [x] **Step 2: Redを確認する**
 
 Run: `mise run seed3:host-test`
 
 Expected: FAIL because `PartchSeed3::Compiler` does not exist.
 
-- [ ] **Step 3: 固定版コンパイラを実装する**
+- [x] **Step 3: 固定版コンパイラを実装する**
 
 `Compiler` must:
 
@@ -244,7 +244,7 @@ Expected: FAIL because `PartchSeed3::Compiler` does not exist.
 7. calculate CRC-32/ISO-HDLC;
 8. remove its temporary output in `ensure`.
 
-- [ ] **Step 4: 実コンパイラ互換性テストを追加する**
+- [x] **Step 4: 実コンパイラ互換性テストを追加する**
 
 Compile this fixture:
 
@@ -255,7 +255,11 @@ Partch.output(osc)
 
 Assert the generated file starts with `RITE0400` and record its byte size.
 
-- [ ] **Step 5: テストを通してコミットする**
+固定版コンパイラで生成したフィクスチャは`RITE0400`、156バイトだった。
+
+- [x] **Step 5: テストを通してコミットする**
+
+Step 1〜4の実装、レビュー、検証、およびTask 2対象ファイルのコミットが完了している。
 
 Run: `mise run seed3:host-test`
 
