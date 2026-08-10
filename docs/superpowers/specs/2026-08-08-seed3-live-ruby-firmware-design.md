@@ -432,7 +432,7 @@ PoCは、ホスト上の正本Rubyソースをコンパイルし、USB経由でS
 
 ## Current Status
 
-設計更新済み。実装は新方針への移行前である。
+設計更新済み。Gate 1、Gate 2、Gate 3の実機確認を完了し、Task 2以降のホストコンパイル型ライブRuby実装へ進む段階である。
 
 ### 完了済み
 
@@ -442,17 +442,18 @@ PoCは、ホスト上の正本Rubyソースをコンパイルし、USB経由でS
 - [x] 制御トランザクションとソース履歴のホストテストを実装した。
 - [x] Gate 2：440Hzサイン波から880Hzノコギリ波への遷移を実機確認した。
 - [x] Seed3向けPicoRuby mruby VMポートのリンク直前まで実装し、容量超過を測定した。
+- [x] Gate 3：Daisy Bootloader経由のQSPI XIP起動、QSPIアプリケーション破損からの復旧、STM32 ROM DFUからのDaisy Bootloader再書き込みを実機確認した。
 
 ### 方針変更で置き換える実装
 
 - [ ] PicoRuby mruby VM、実行時コンパイラ、デバイス内REPLをmruby/c VMとホストコンパイルへ置き換える。
 - [ ] Rubyソース履歴のデバイス内保持を、ホスト正本ファイルへ置き換える。
 - [ ] 実行中の`Partch.save`を、保守モードのホスト`install`へ置き換える。
-- [ ] `APP_TYPE=BOOT_NONE`をDaisy Bootloader経由のQSPI XIPへ置き換える。
+- [x] `APP_TYPE=BOOT_NONE`をDaisy Bootloader経由のQSPI XIPへ置き換える。
 
 ### 次の作業
 
-- [ ] Gate 3：QSPI XIP、メモリ領域分離、二段階の復旧経路を実機で確認する。
+- [x] Gate 3：QSPI XIP、メモリ領域分離、二段階の復旧経路を実機で確認する。
 - [ ] Gate 4：ホスト生成バイトコードのライブ転送を実装する。
 - [ ] Gate 5：ホストREPLとDSP操作を統合する。
 - [ ] Gate 6：保守モードのインストールと起動復旧を実装する。

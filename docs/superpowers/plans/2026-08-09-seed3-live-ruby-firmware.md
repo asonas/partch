@@ -109,7 +109,7 @@ Seed3はSDRAM上でバイトコードをmruby/c VMへロードし、検証済み
 - Consumes: Daisy Bootloader、8 MiB QSPI Flash、現在のネイティブDSPアプリケーション。
 - Produces: `APP_TYPE=BOOT_QSPI`アプリケーション、`0x90040000..0x907DFFFF`のリンク領域、ROM DFUまで含む復旧記録。
 
-- [ ] **Step 1: リンカーマップ検査を失敗させる**
+- [x] **Step 1: リンカーマップ検査を失敗させる**
 
 Add `firmware-seed3/tests/check_qspi_map.sh` that accepts one `.map` path and fails unless all of the following hold:
 
@@ -118,24 +118,28 @@ Add `firmware-seed3/tests/check_qspi_map.sh` that accepts one `.map` path and fa
 no allocated section reaches 0x907e0000
 no allocated section overlaps 0x907e0000..0x907fffff
 audio callback symbol is in internal executable RAM
-qspi writer symbols are in internal executable RAM
+any QSPI writer symbols present at this stage are in internal executable RAM
 ```
+
+Task 1のネイティブDSPビルドにはQSPI writerがまだ存在しないため、writerの存在自体はこの検査では要求しない。
+writerのエントリーポイントと推移的な呼び出し先を必須検査にする作業はTask 7で行う。
 
 Run: `sh firmware-seed3/tests/check_qspi_map.sh firmware-seed3/build/partch-seed3.map`
 
 Expected: FAIL because the current build uses `APP_TYPE=BOOT_NONE` and has no reserved-slot linker script.
 
-- [ ] **Step 2: カスタムリンカースクリプトを追加する**
+- [x] **Step 2: カスタムリンカースクリプトを追加する**
 
-Copy the pinned libDaisy `BOOT_QSPI` linker script into `firmware-seed3/LinkerScripts/STM32H750IB_qspi_partch.lds` and change only the QSPI application memory declaration to:
+Copy the pinned libDaisy `BOOT_QSPI` linker script into `firmware-seed3/LinkerScripts/STM32H750IB_qspi_partch.lds` and change the QSPI application memory declaration to:
 
 ```ld
 QSPIFLASH (rx) : ORIGIN = 0x90040000, LENGTH = 0x7A0000
 ```
 
 Keep the pinned script's SRAM, DTCMRAM, ITCMRAM, RAM_D2, RAM_D3, and SDRAM declarations unchanged.
+Add the minimal `.sram_text` load section needed to execute the audio callback from internal SRAM while the application remains XIP.
 
-- [ ] **Step 3: QSPI XIPビルドへ切り替える**
+- [x] **Step 3: QSPI XIPビルドへ切り替える**
 
 Set these Makefile values:
 
@@ -146,7 +150,7 @@ LDSCRIPT = LinkerScripts/STM32H750IB_qspi_partch.lds
 
 Add a `seed3:bootloader` mise task that builds or selects the pinned Daisy Bootloader distribution binary without modifying it.
 
-- [ ] **Step 4: ビルドとマップ検査を通す**
+- [x] **Step 4: ビルドとマップ検査を通す**
 
 Run:
 
@@ -157,7 +161,7 @@ sh firmware-seed3/tests/check_qspi_map.sh firmware-seed3/build/partch-seed3.map
 
 Expected: build PASS and map check PASS.
 
-- [ ] **Step 5: 実機Gate 3のブートと復旧を確認する**
+- [x] **Step 5: 実機Gate 3のブートと復旧を確認する**
 
 Perform these checks in order:
 
@@ -169,7 +173,9 @@ Perform these checks in order:
 
 Expected: QSPIアプリケーション破損とDaisy Bootloader破損の両方から復旧できる。
 
-- [ ] **Step 6: Gate結果を記録してコミットする**
+- [x] **Step 6: Gate結果を記録してコミットする**
+
+Gate結果の記録とTask 1対象ファイルのコミットが完了している。
 
 Record exact binaries, SHA-256, button sequence, USB device IDs, commands, and observed result in the module document.
 

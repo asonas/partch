@@ -37,5 +37,9 @@ run = "make -C firmware-seed3"
 depends = ["seed3:build"]
 run = "make -C firmware-seed3 program-dfu"
 
+[tasks."seed3:bootloader"]
+description = "Flash the pinned Daisy Bootloader through STM32 ROM DFU"
+run = "make -C firmware-seed3 program-boot"
+
 [tasks."seed3:test"]
 run = "make -C firmware-seed3/tests test"

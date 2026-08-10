@@ -2,24 +2,51 @@
 #include "audio/dsp_engine.h"
 #include "control/dsp_command.h"
 #include "control/spsc_command_queue.h"
-#include "platform/usb_console.h"
-#include "runtime/picoruby_runtime.h"
 
 #include <array>
+#include <cstdint>
 #include <cstring>
 
 using daisy::AudioHandle;
 using daisy::DaisySeed;
+
+extern "C" {
+extern std::uint8_t _sisram_text[];
+extern std::uint8_t _ssram_text[];
+extern std::uint8_t _esram_text[];
+}
 
 namespace {
 DaisySeed hardware;
 SpscCommandQueue<DspEngine::kCommandQueueCapacity> command_queue;
 DspEngine dsp_engine(command_queue, 48000.0f);
 
-void AudioCallback(AudioHandle::InputBuffer,
-                   AudioHandle::OutputBuffer output,
-                   size_t size) {
+void __attribute__((noinline, section(".sram_text"))) AudioCallback(
+    AudioHandle::InputBuffer,
+    AudioHandle::OutputBuffer output,
+    size_t size) {
   dsp_engine.process(output, size);
+}
+
+void CopySramText() {
+  const std::size_t bytes = static_cast<std::size_t>(_esram_text - _ssram_text);
+  std::memcpy(_ssram_text, _sisram_text, bytes);
+
+  // System::Init enables both caches before the code is copied. Make the
+  // copied instructions visible to the instruction fetch unit on Cortex-M7.
+  constexpr std::uintptr_t kCacheLineSize = 32U;
+  const std::uintptr_t start =
+      reinterpret_cast<std::uintptr_t>(_ssram_text) & ~(kCacheLineSize - 1U);
+  const std::uintptr_t end =
+      (reinterpret_cast<std::uintptr_t>(_esram_text) + kCacheLineSize - 1U) &
+      ~(kCacheLineSize - 1U);
+  const auto cache_size = static_cast<int32_t>(end - start);
+  SCB_CleanInvalidateDCache_by_Addr(
+      reinterpret_cast<volatile void*>(start), cache_size);
+  SCB_InvalidateICache_by_Addr(reinterpret_cast<volatile void*>(start),
+                                cache_size);
+  __DSB();
+  __ISB();
 }
 }
 
@@ -34,22 +61,8 @@ int main() {
                       DspParameter::OutputEnabled,
                       1.0f});
 
+  CopySramText();
   hardware.StartAudio(AudioCallback);
-
-  UsbConsole console;
-  console.init(hardware.usb_handle);
-  PicoRubyRuntime runtime;
-  if (!runtime.init()) {
-    const EvalResult startup_error = runtime.eval("nil", 3);
-    if (startup_error.error_class != nullptr) {
-      console.write(startup_error.error_class,
-                    std::strlen(startup_error.error_class));
-      console.write(": ", 2);
-      console.write(startup_error.error_message,
-                    std::strlen(startup_error.error_message));
-      console.write("\r\n", 2);
-    }
-  }
 
 #if defined(PARTCH_SEED3_SELF_TEST)
   const std::array<DspCommand, 3> self_test_commands = {
@@ -65,34 +78,11 @@ int main() {
 #endif
 
   while (true) {
-    const char* line = nullptr;
-    std::size_t bytes = 0;
-    const bool has_line = console.poll_line(&line, &bytes);
-    if (has_line) {
-      const EvalResult result = runtime.eval(line, bytes);
-      if (result.success) {
-        console.write("=> ", 3);
-        console.write(result.value_text, std::strlen(result.value_text));
-        console.write("\r\n", 2);
-      } else {
-        if (result.incomplete) {
-          console.write("... ", 4);
-        }
-        console.write(result.error_class, std::strlen(result.error_class));
-        console.write(": ", 2);
-        console.write(result.error_message,
-                      std::strlen(result.error_message));
-        console.write("\r\n", 2);
-      }
-    }
 #if defined(PARTCH_SEED3_SELF_TEST)
     if (!self_test_enqueued &&
         daisy::System::GetNow() - self_test_start >= 5000) {
-        self_test_enqueued = command_queue.push_batch(self_test_commands);
+      self_test_enqueued = command_queue.push_batch(self_test_commands);
     }
 #endif
-    if (!has_line) {
-      daisy::System::DelayUs(1000);
-    }
   }
 }
