@@ -51,6 +51,23 @@ class LinkTest < Minitest::Test
     end
   end
 
+  class EofTransport
+    attr_reader :writes
+
+    def initialize
+      @writes = []
+    end
+
+    def write(bytes)
+      @writes << bytes
+      bytes.bytesize
+    end
+
+    def read_nonblock(_bytes)
+      raise EOFError
+    end
+  end
+
   def setup
     Partch::Link.configure(nil)
   end
@@ -177,6 +194,29 @@ class LinkTest < Minitest::Test
 
   def test_failed_graph_transfer_sends_graph_abort
     transport = FakeTransport.new(ack: false)
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+    bytes = "g".b * 1_025
+    bytes.setbyte(8, 2)
+    graph = Struct.new(:bytes) { def to_graph_ir = bytes }.new(bytes)
+
+    assert_raises(Partch::LinkError) { Partch::Link.send_graph(graph, :volatile) }
+    assert_equal Partch::Link::GRAPH_BEGIN, transport.writes[0].getbyte(5)
+    assert_equal Partch::Link::GRAPH_ABORT, transport.writes.last.getbyte(5)
+  end
+
+  def test_eof_during_parameter_request_raises_link_error
+    transport = EofTransport.new
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+
+    assert_raises(Partch::LinkError) { Partch::Link.send_param(1, 2, 3.0) }
+    assert_equal false, Partch::Link.connected?
+    assert_equal :running_xiao_offline, Partch::Link.status.fetch(:state)
+  end
+
+  def test_eof_during_graph_transfer_raises_and_sends_graph_abort
+    transport = EofTransport.new
     Partch::Link.configure(transport)
     Partch::Link.instance_variable_set(:@connected, true)
     bytes = "g".b * 1_025

@@ -20,6 +20,9 @@ the two Makefile Task 3 hunks listed below.
 - Added Ruby heartbeat ACK tracking, three-attempt heartbeat timeout handling,
   disconnect status updates, non-blocking HELLO reconnect, and LinkError
   propagation for transfer timeout/write failures.
+- Treated a transport EOF as a disconnect error rather than an implicit ACK;
+  `send_param` and `send_graph` now propagate `Partch::LinkError`, and the
+  existing graph failure path still attempts one `GRAPH_ABORT`.
 - Sent one best-effort `GRAPH_ABORT` after a failed Ruby graph transfer. Seed3
   clears staging on receipt or disconnect, while the active graph remains
   unchanged until a valid commit handoff.
@@ -29,8 +32,9 @@ the two Makefile Task 3 hunks listed below.
 
 ## Makefile Task 3 hunks
 
-- `firmware-seed3/Makefile` adds only `src/link/link_frame.cpp` and
-  `src/link/link_session.cpp` to `CPP_SOURCES`.
+- `firmware-seed3/Makefile` adds the Task 3 link sources and their required
+  `src/graph/graph_ir.cpp` and `src/checksum/crc32.cpp` dependencies to
+  `CPP_SOURCES`.
 - `firmware-seed3/tests/Makefile` adds only the link test binary/source
   variables, `link_frame_test`/`link_session_test` targets, their `test`
   recipe wiring, and their `clean` wiring. The clean recipe keeps both link
@@ -52,6 +56,9 @@ the two Makefile Task 3 hunks listed below.
   UART cannot transmit that abort, remote staging can only be cleared by
   disconnect cleanup or the next transaction's `GRAPH_BEGIN`; the active graph
   is not changed by this failure path.
+- Transport EOF is a failure, not an ACK: the Ruby API marks the link offline
+  and raises `Partch::LinkError`; graph sends then use the existing abort
+  attempt before propagating the error.
 - Generation monotonicity is intentionally not defined in Task 3. The current
   rule only requires `GRAPH_DATA` and `GRAPH_COMMIT` to match the generation
   opened by `GRAPH_BEGIN`; no comparison against active or persisted generation
@@ -65,8 +72,9 @@ the two Makefile Task 3 hunks listed below.
   5 frame cases and 10 session cases.
 - `mise exec ruby@4.0.6 -- ruby -I
   firmware-xiao/mrbgems/partch-xiao/mrblib
-  firmware-xiao/mrbgems/partch-xiao/test/link_test.rb` — PASS; 10 runs,
-  44 assertions, 0 failures, 0 errors.
+  firmware-xiao/mrbgems/partch-xiao/test/link_test.rb` — PASS; 12 runs,
+  50 assertions, 0 failures, 0 errors, including EOF regression coverage for
+  parameter and graph requests.
 - `make -C firmware-seed3/tests test` — PASS; all existing and Task 3 host
   tests completed with exit 0, including the 32 KiB staging case.
 - `git diff --check` is part of the final staged-state verification.

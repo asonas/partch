@@ -282,6 +282,7 @@ module Partch
         nil
       rescue EOFError
         mark_disconnected!
+        raise LinkError, "UART disconnected"
       rescue NoMethodError => error
         mark_disconnected!
         raise LinkError, error.message
