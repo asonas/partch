@@ -25,7 +25,20 @@ DspEngine dsp_engine(command_queue, 48000.0f);
 ControlTransaction ruby_transaction;
 MrubycRuntime ruby_runtime(ruby_transaction);
 
-void __attribute__((noinline, section(".sram_text"))) AudioCallback(
+// LinkSession invokes this boundary from the control/main context after its
+// complete Graph IR has passed frame, CRC, and graph validation. It never runs
+// from AudioCallback, so preparing a workspace cannot race the active plan.
+[[maybe_unused]] bool graph_ready_for_audio(
+    void* context, const partch::graph::GraphView& view, const std::uint8_t*,
+    std::size_t, partch::link::GraphMode) {
+  return static_cast<DspEngine*>(context)->prepare_graph(view);
+}
+
+std::uint32_t audio_callback_clock(void*) {
+  return daisy::System::GetUs();
+}
+
+PARTCH_SRAM_TEXT void AudioCallback(
     AudioHandle::InputBuffer,
     AudioHandle::OutputBuffer output,
     size_t size) {

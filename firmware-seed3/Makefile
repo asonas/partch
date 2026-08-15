@@ -1,6 +1,9 @@
 TARGET = partch-seed3
 CPP_SOURCES = src/main.cpp
 CPP_SOURCES += src/audio/dsp_engine.cpp
+CPP_SOURCES += src/audio/graph_engine.cpp
+CPP_SOURCES += $(DAISYSP_DIR)/Source/Control/adsr.cpp
+CPP_SOURCES += $(DAISYSP_DIR)/Source/Synthesis/oscillator.cpp
 CPP_SOURCES += src/runtime/control_transaction.cpp
 CPP_SOURCES += src/runtime/mrubyc_runtime.cpp
 CPP_SOURCES += src/link/link_frame.cpp

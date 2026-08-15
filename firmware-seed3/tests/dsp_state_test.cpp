@@ -14,6 +14,13 @@ DspCommand set_parameter(DspParameter parameter, float value) {
           parameter, value};
 }
 
+std::uint32_t advance_fake_clock(void* context) {
+  auto& next_tick = *static_cast<std::uint32_t*>(context);
+  const std::uint32_t current_tick = next_tick;
+  next_tick += 10;
+  return current_tick;
+}
+
 bool applies_frequency() {
   DspState state;
 
@@ -95,6 +102,10 @@ bool rejects_invalid_values_without_mutating_state() {
   const DspState before_frequency = state;
   CHECK(!state.apply(set_parameter(DspParameter::Frequency, 0.0f)));
   CHECK(std::memcmp(&state, &before_frequency, sizeof state) == 0);
+  CHECK(!state.apply(set_parameter(DspParameter::Frequency, 19.0f)));
+  CHECK(std::memcmp(&state, &before_frequency, sizeof state) == 0);
+  CHECK(!state.apply(set_parameter(DspParameter::Frequency, 20001.0f)));
+  CHECK(std::memcmp(&state, &before_frequency, sizeof state) == 0);
 
   const DspState before_waveform = state;
   CHECK(!state.apply(set_parameter(DspParameter::Waveform, 4.0f)));
@@ -125,15 +136,36 @@ bool applies_batch_at_one_audio_block_boundary() {
   float* output[] = {left, right};
 
   CHECK(queue.push_batch(batch));
+  CHECK_EQ(engine.completed_block_count(), 0u);
   engine.process(output, 1);
 
   CHECK_EQ(engine.state().frequency_hz, 880.0f);
   CHECK_EQ(engine.state().waveform, Waveform::Saw);
   CHECK(engine.state().output_enabled);
   CHECK_EQ(engine.rejected_command_count(), 0u);
+  CHECK_EQ(engine.completed_block_count(), 1u);
+  CHECK_EQ(engine.graph_metrics().completed_blocks, 1u);
+  CHECK_EQ(engine.graph_metrics().active_generation, 1u);
   CHECK_EQ(left[0], right[0]);
   CHECK(left[0] != 0.0f);
 
+  return true;
+}
+
+bool exposes_audio_callback_timing_metrics() {
+  SpscCommandQueue<DspEngine::kCommandQueueCapacity> queue;
+  DspEngine engine(queue, 48000.0f);
+  float left[partch::audio::GraphEngine::kBlockSize]{};
+  float right[partch::audio::GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+  std::uint32_t next_tick = 100;
+
+  engine.set_callback_clock(advance_fake_clock, &next_tick, 9);
+  engine.process(output, partch::audio::GraphEngine::kBlockSize);
+
+  const auto metrics = engine.graph_metrics();
+  CHECK_EQ(metrics.callback_duration_ticks, 10u);
+  CHECK_EQ(metrics.overrun_count, 1u);
   return true;
 }
 
@@ -159,6 +191,8 @@ int main() {
        rejects_invalid_values_without_mutating_state},
       {"applies_batch_at_one_audio_block_boundary",
        applies_batch_at_one_audio_block_boundary},
+      {"exposes_audio_callback_timing_metrics",
+       exposes_audio_callback_timing_metrics},
   };
 
   int failures = 0;
