@@ -1,0 +1,17 @@
+{
+  "magic": "PGRF",
+  "version": 1,
+  "generation": 1,
+  "node_count": 3,
+  "edge_count": 2,
+  "parameter_count": 5,
+  "binding_count": 2,
+  "payload_bytes": 164,
+  "payload_crc32": "0xe9b9e7d6",
+  "sha256": "f8d4586b1ea4c52db6664d27b1f90ab2e19ea6800e9bf66c985bd4210a9fa808",
+  "nodes": [
+    {"id": 1, "type": "oscillator", "type_id": 1},
+    {"id": 2, "type": "gain", "type_id": 5},
+    {"id": 3, "type": "stereo_output", "type_id": 6}
+  ]
+}
