@@ -61,6 +61,9 @@ module Partch
           persisted_generation: 0,
           feature_bits: 0
         }
+        @heartbeat_sequence = nil
+        @heartbeat_sent_at = nil
+        @heartbeat_attempts = 0
         self
       end
 
@@ -75,15 +78,25 @@ module Partch
       def poll
         return false unless @transport
 
-        if !connected? && hello_due?
-          sequence = next_sequence
-          write_frame(HELLO, sequence, hello_payload)
-          @hello_sent_at = monotonic_time
-        elsif connected? && heartbeat_due?
-          write_frame(HEARTBEAT, next_sequence, "".b)
-          @last_heartbeat_sent_at = monotonic_time
+        if !connected?
+          if hello_due?
+            sequence = next_sequence
+            write_frame(HELLO, sequence, hello_payload)
+            @hello_sent_at = monotonic_time
+          end
+          read_available
+          return connected?
         end
+
         read_available
+        return false unless connected?
+
+        now = monotonic_time
+        if heartbeat_expired?(now)
+          mark_disconnected!
+        elsif heartbeat_due?(now)
+          send_heartbeat(now)
+        end
         connected?
       end
 
@@ -93,6 +106,7 @@ module Partch
 
       def send_graph(graph, mode = :volatile)
         ensure_connected!
+        generation = nil
         bytes = graph.respond_to?(:to_graph_ir) ? graph.to_graph_ir : graph
         unless bytes.is_a?(String) && bytes.bytesize <= MAX_GRAPH_BYTES &&
                bytes.bytesize >= FRAME_HEADER_BYTES
@@ -112,6 +126,7 @@ module Partch
         request(GRAPH_COMMIT, [generation, crc32(bytes)].pack("V2"))
         true
       rescue StandardError => error
+        send_graph_abort(generation) if generation
         raise error if error.is_a?(LinkError)
 
         raise LinkError, error.message
@@ -157,12 +172,36 @@ module Partch
         raise LinkError, "Seed3 is not connected" unless connected?
       end
 
-      def hello_due?
-        @hello_sent_at.nil? || monotonic_time - @hello_sent_at >= 0.1
+      def hello_due?(now = monotonic_time)
+        @hello_sent_at.nil? || now - @hello_sent_at >= 0.1
       end
 
-      def heartbeat_due?
-        @last_heartbeat_sent_at.nil? || monotonic_time - @last_heartbeat_sent_at >= 0.1
+      def heartbeat_due?(now = monotonic_time)
+        @heartbeat_sequence.nil? &&
+          (@last_heartbeat_sent_at.nil? || now - @last_heartbeat_sent_at >= 0.1)
+      end
+
+      def heartbeat_expired?(now)
+        return false unless @heartbeat_sequence
+
+        return false if now - @heartbeat_sent_at < ACK_TIMEOUT_SECONDS
+
+        if @heartbeat_attempts >= MAX_TRANSFER_ATTEMPTS
+          return true
+        end
+
+        write_frame(HEARTBEAT, @heartbeat_sequence, "".b)
+        @heartbeat_sent_at = now
+        @heartbeat_attempts += 1
+        false
+      end
+
+      def send_heartbeat(now)
+        @heartbeat_sequence = next_sequence
+        write_frame(HEARTBEAT, @heartbeat_sequence, "".b)
+        @heartbeat_sent_at = now
+        @heartbeat_attempts = 1
+        @last_heartbeat_sent_at = now
       end
 
       def hello_payload
@@ -188,10 +227,12 @@ module Partch
         bytes = Frame.encode(type, sequence, payload)
         result = @transport.write(bytes)
         unless result.nil? || result == bytes.bytesize
+          mark_disconnected!
           raise LinkError, "UART write failed"
         end
         bytes
       rescue NoMethodError => error
+        mark_disconnected!
         raise LinkError, error.message
       end
 
@@ -212,7 +253,19 @@ module Partch
         end
 
         @waiting_sequence = nil
+        mark_disconnected!
         raise LinkError, "ACK timeout for sequence #{sequence}"
+      rescue LinkError
+        mark_disconnected!
+        raise
+      end
+
+      def send_graph_abort(generation)
+        return unless @transport
+
+        write_frame(GRAPH_ABORT, next_sequence, [generation].pack("V"))
+      rescue LinkError
+        nil
       end
 
       def read_available
@@ -225,9 +278,12 @@ module Partch
           @rx_buffer << chunk.to_s.b
           decode_frames
         end
-      rescue IO::WaitReadable, EOFError
+      rescue IO::WaitReadable
         nil
+      rescue EOFError
+        mark_disconnected!
       rescue NoMethodError => error
+        mark_disconnected!
         raise LinkError, error.message
       end
 
@@ -274,15 +330,31 @@ module Partch
             persisted_generation: fields[1],
             feature_bits: fields[6]
           }
+          @heartbeat_sequence = nil
+          @heartbeat_sent_at = nil
+          @heartbeat_attempts = 0
         when ACK
           raise LinkError, "invalid ACK" unless payload.bytesize == 8
 
           target, ack_status, _detail = payload.unpack("VCCx2")
-          return unless @waiting_sequence == target
+          return unless @waiting_sequence == target || @heartbeat_sequence == target
 
-          @waiting_sequence = nil
-          @ack_error = ack_status != 0
-          raise LinkError, "Seed3 rejected sequence #{target}" if @ack_error
+          accepted = ack_status == 0 || ack_status == 2
+          if @waiting_sequence == target
+            @waiting_sequence = nil
+            @ack_error = !accepted
+            raise LinkError, "Seed3 rejected sequence #{target}" unless accepted
+          elsif @heartbeat_sequence == target
+            if accepted
+              @heartbeat_sequence = nil
+              @heartbeat_sent_at = nil
+              @heartbeat_attempts = 0
+              @last_heartbeat_sent_at = monotonic_time
+            else
+              mark_disconnected!
+              raise LinkError, "Seed3 rejected heartbeat #{target}"
+            end
+          end
         when ERROR
           raise LinkError, "Seed3 returned an error"
         end
@@ -306,6 +378,19 @@ module Partch
         else
           Time.now.to_f
         end
+      end
+
+      def mark_disconnected!
+        @connected = false
+        @waiting_sequence = nil
+        @ack_error = true
+        @heartbeat_sequence = nil
+        @heartbeat_sent_at = nil
+        @heartbeat_attempts = 0
+        @status = @status.merge(
+          connected: false,
+          state: :running_xiao_offline
+        )
       end
     end
 

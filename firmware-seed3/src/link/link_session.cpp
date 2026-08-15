@@ -141,6 +141,7 @@ bool LinkSession::handle_hello(const Frame& frame, std::uint32_t now_ms) {
   heartbeat_seen_ = true;
   last_heartbeat_ms_ = now_ms;
   state_ = LinkState::RunningConnected;
+  remember(frame, AckStatus::Ok, 0);
   return send_hello_ack(frame.sequence);
 }
 
@@ -152,9 +153,8 @@ bool LinkSession::handle_heartbeat(const Frame& frame, std::uint32_t now_ms) {
   heartbeat_seen_ = true;
   last_heartbeat_ms_ = now_ms;
   state_ = LinkState::RunningConnected;
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
-  if (sent) remember(frame, AckStatus::Ok, 0);
-  return sent;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_graph_begin(const Frame& frame) {
@@ -173,9 +173,8 @@ bool LinkSession::handle_graph_begin(const Frame& frame) {
   staging_crc32_ = begin.graph_crc32;
   staging_mode_ = begin.mode;
   staging_active_ = true;
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
-  if (sent) remember(frame, AckStatus::Ok, 0);
-  return sent;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_graph_data(const Frame& frame) {
@@ -198,9 +197,8 @@ bool LinkSession::handle_graph_data(const Frame& frame) {
       return reject(frame.sequence, ErrorCode::OffsetMismatch,
                     LinkState::GraphError);
     }
-    const bool sent = send_ack(frame.sequence, AckStatus::Duplicate, 0);
-    if (sent) remember(frame, AckStatus::Duplicate, 0);
-    return sent;
+    remember(frame, AckStatus::Duplicate, 0);
+    return send_ack(frame.sequence, AckStatus::Duplicate, 0);
   }
 
   if (data.offset != staged_bytes_ ||
@@ -210,9 +208,8 @@ bool LinkSession::handle_graph_data(const Frame& frame) {
   }
   std::memcpy(staging_.data() + staged_bytes_, data.data, data.size);
   staged_bytes_ += data.size;
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
-  if (sent) remember(frame, AckStatus::Ok, 0);
-  return sent;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_graph_commit(const Frame& frame) {
@@ -255,13 +252,10 @@ bool LinkSession::handle_graph_commit(const Frame& frame) {
 
   active_generation_ = staging_generation_;
   active_crc32_ = staging_crc32_;
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
   clear_staging();
-  if (sent) {
-    state_ = LinkState::RunningConnected;
-    remember(frame, AckStatus::Ok, 0);
-  }
-  return sent;
+  state_ = LinkState::RunningConnected;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_graph_abort(const Frame& frame) {
@@ -275,9 +269,8 @@ bool LinkSession::handle_graph_abort(const Frame& frame) {
                   LinkState::GraphError);
   }
   clear_staging();
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
-  if (sent) remember(frame, AckStatus::Ok, 0);
-  return sent;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_event(const Frame& frame) {
@@ -322,9 +315,8 @@ bool LinkSession::handle_event(const Frame& frame) {
       return reject(frame.sequence, ErrorCode::UnsupportedMessage,
                     LinkState::ProtocolError);
   }
-  const bool sent = send_ack(frame.sequence, AckStatus::Ok, 0);
-  if (sent) remember(frame, AckStatus::Ok, 0);
-  return sent;
+  remember(frame, AckStatus::Ok, 0);
+  return send_ack(frame.sequence, AckStatus::Ok, 0);
 }
 
 bool LinkSession::handle_ack(const Frame& frame) {
@@ -334,7 +326,8 @@ bool LinkSession::handle_ack(const Frame& frame) {
     return false;
   }
   transfer_pending_ = false;
-  transfer_failed_ = ack.status != AckStatus::Ok;
+  transfer_failed_ = ack.status != AckStatus::Ok &&
+                     ack.status != AckStatus::Duplicate;
   if (transfer_callback_ != nullptr) {
     transfer_callback_(transfer_context_, pending_sequence_, !transfer_failed_);
   }

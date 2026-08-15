@@ -2,52 +2,90 @@
 
 ## Scope
 
-The staged Task 3 implementation currently contains these nine files:
+Task 3 covers the transport-neutral Seed3 link codec/session and the Ruby
+link API. The Task 3 commit contains the nine implementation/test files plus
+the two Makefile Task 3 hunks listed below.
 
-- `firmware-seed3/src/link/link_frame.cpp`
-- `firmware-seed3/src/link/link_frame.h`
-- `firmware-seed3/src/link/link_protocol.h`
-- `firmware-seed3/src/link/link_session.cpp`
-- `firmware-seed3/src/link/link_session.h`
-- `firmware-seed3/tests/link_frame_test.cpp`
-- `firmware-seed3/tests/link_session_test.cpp`
-- `firmware-xiao/mrbgems/partch-xiao/mrblib/partch/link.rb`
-- `firmware-xiao/mrbgems/partch-xiao/test/link_test.rb`
+## Changes
 
-## Confirmed changes
+- Kept the existing 20-byte, little-endian `PTCH` header and CRC-32/ISO-HDLC
+  implementation from Task 2's `firmware-seed3/src/checksum/crc32.*`.
+- Kept the HELLO, HELLO_ACK, HEARTBEAT, graph transfer, control event, ACK,
+  and ERROR payload contracts unchanged.
+- Made receiver request bookkeeping at-most-once even when an ACK write fails:
+  same-sequence event and commit retries no longer repeat side effects.
+  Matching duplicate graph chunks remain accepted without another write.
+- Treated ACK status `Duplicate` as success for both C++ transfers and Ruby
+  requests.
+- Added Ruby heartbeat ACK tracking, three-attempt heartbeat timeout handling,
+  disconnect status updates, non-blocking HELLO reconnect, and LinkError
+  propagation for transfer timeout/write failures.
+- Sent one best-effort `GRAPH_ABORT` after a failed Ruby graph transfer. Seed3
+  clears staging on receipt or disconnect, while the active graph remains
+  unchanged until a valid commit handoff.
+- Added regression coverage for duplicate ACKs, lost-ACK duplicate side
+  effects, heartbeat reconnect, graph abort, and the 32 KiB/512-byte staging
+  path.
 
-- Added the transport-neutral PTCH frame codec with the existing 20-byte,
-  little-endian header and CRC-32/ISO-HDLC handling.
-- Added the Task 3 message types and payload encoders/decoders for handshake,
-  heartbeat, graph transfer, control events, ACK, and ERROR messages.
-- Added Seed3-side graph staging with generation and offset checks, duplicate
-  request handling, CRC/Graph IR validation, commit-time GraphView handoff,
-  heartbeat timeout, and transfer retry bookkeeping.
-- Added the Ruby `Partch::Link` API for polling, status, graph transfer,
-  parameter events, note events, framing, ACK handling, and link errors.
-- Added focused C++ and Ruby tests for framing, payload contracts, graph
-  transactions, retries, disconnected polling, and 512-byte chunk transfer of
-  a 32 KiB graph.
+## Makefile Task 3 hunks
 
-## Tests not run
+- `firmware-seed3/Makefile` adds only `src/link/link_frame.cpp` and
+  `src/link/link_session.cpp` to `CPP_SOURCES`.
+- `firmware-seed3/tests/Makefile` adds only the link test binary/source
+  variables, `link_frame_test`/`link_session_test` targets, their `test`
+  recipe wiring, and their `clean` wiring. The clean recipe keeps both link
+  binaries on the same `rm` command.
+- Existing dirty additions for Graph IR, USB protocol, QSPI/storage, boot
+  diagnostics, and deleted source-history tests remain unstaged.
 
-No tests or builds were run during this finalization task, as requested.
-The Task 3 verification commands remain unexecuted:
+## Contract decisions
 
-- `make -C firmware-seed3/tests test`
-- `mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib firmware-xiao/mrbgems/partch-xiao/test/link_test.rb`
+- Graph data remains limited to 512 bytes per frame and 32 KiB per
+  transaction. The active graph changes only after complete bytes pass CRC,
+  Graph IR decode/validation, and the graph-ready callback.
+- Same-sequence requests are acknowledged from the recent-request table
+  without repeating side effects. A matching duplicate generation/offset/chunk
+  is accepted and acknowledged as `Duplicate`.
+- ACK status `Duplicate` means the operation was already applied and is
+  success-equivalent to `Ok` for the sender.
+- A failed Ruby graph transfer emits one best-effort `GRAPH_ABORT`. If the
+  UART cannot transmit that abort, remote staging can only be cleared by
+  disconnect cleanup or the next transaction's `GRAPH_BEGIN`; the active graph
+  is not changed by this failure path.
+- Generation monotonicity is intentionally not defined in Task 3. The current
+  rule only requires `GRAPH_DATA` and `GRAPH_COMMIT` to match the generation
+  opened by `GRAPH_BEGIN`; no comparison against active or persisted generation
+  is added here.
+- Ruby link failures surface as `Partch::LinkError`; polling without a UART
+  transport remains non-blocking and returns `false`.
 
-## Makefile omission
+## Test results
 
-The Task 3 build/test entries were not included. Both
-`firmware-seed3/Makefile` and `firmware-seed3/tests/Makefile` contain existing
-dirty changes with mixed hunks from multiple workstreams. Separating and
-staging only the Task 3 portions could have changed or staged unrelated work,
-so both Makefiles were deliberately left untouched and unstaged.
+- `make -C firmware-seed3/tests link_frame_test link_session_test` — PASS;
+  5 frame cases and 10 session cases.
+- `mise exec ruby@4.0.6 -- ruby -I
+  firmware-xiao/mrbgems/partch-xiao/mrblib
+  firmware-xiao/mrbgems/partch-xiao/test/link_test.rb` — PASS; 10 runs,
+  44 assertions, 0 failures, 0 errors.
+- `make -C firmware-seed3/tests test` — PASS; all existing and Task 3 host
+  tests completed with exit 0, including the 32 KiB staging case.
+- `git diff --check` is part of the final staged-state verification.
+
+## Unresolved items and scope limits
+
+- Physical UART initialization/driver integration and broader GraphEngine,
+  GraphStore, and hardware integration remain for later tasks.
+- The best-effort abort cannot clear a remote staging buffer when the UART
+  cannot transmit; disconnect cleanup and the next BEGIN remain the recovery
+  boundaries.
+- Full tests ran in the shared dirty worktree. No unrelated test failure or
+  hang occurred, but this does not establish a clean independent baseline for
+  the other dirty changes.
 
 ## Working-tree preservation
 
-Existing modified, deleted, and untracked files outside the nine staged Task 3
-files were not reset, cleaned, reverted, or staged. In particular, the mixed
-Makefile hunks were preserved. This report is the only additional file staged
-for the Task 3 finalization commit.
+Existing modified, deleted, and untracked files outside the Task 3 paths were
+not reset, cleaned, reverted, or staged. In particular, the unrelated
+`firmware-seed3/src/storage/crc32.*` files were not changed or staged. The
+existing non-Task-3 Makefile hunks, build outputs, protocol/storage files, and
+other dirty files remain unstaged.

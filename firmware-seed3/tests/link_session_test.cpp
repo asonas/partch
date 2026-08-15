@@ -25,6 +25,7 @@ struct Transport {
   std::array<std::uint8_t, partch::link::kMaxFrameBytes> bytes{};
   std::size_t size = 0;
   int writes = 0;
+  int fail_writes = 0;
 };
 
 struct GraphSink {
@@ -39,10 +40,25 @@ struct GraphSink {
 int write_frame(void* context, const void* data, std::size_t bytes) {
   auto& transport = *static_cast<Transport*>(context);
   if (bytes > transport.bytes.size()) return 0;
+  ++transport.writes;
+  if (transport.fail_writes > 0) {
+    --transport.fail_writes;
+    return 0;
+  }
   std::memcpy(transport.bytes.data(), data, bytes);
   transport.size = bytes;
-  ++transport.writes;
   return static_cast<int>(bytes);
+}
+
+struct EventSink {
+  int param_calls = 0;
+  partch::link::ParamSetPayload last_param{};
+};
+
+void on_param(void* context, const partch::link::ParamSetPayload& value) {
+  auto& sink = *static_cast<EventSink*>(context);
+  ++sink.param_calls;
+  sink.last_param = value;
 }
 
 bool graph_ready(void* context, const partch::graph::GraphView& view,
@@ -197,6 +213,28 @@ bool rejects_crc_corruption_and_disconnect_without_touching_active_graph() {
   return true;
 }
 
+bool aborts_staging_without_changing_the_active_graph() {
+  const std::vector<std::uint8_t> graph = load_fixture();
+  const std::uint32_t graph_crc = partch::checksum::crc32_iso_hdlc(
+      graph.data(), graph.size());
+  Transport transport;
+  GraphSink sink;
+  LinkSession session = make_session(transport, sink);
+
+  CHECK(begin_graph(session, 45, 5, graph.size(), graph_crc));
+  CHECK(send_graph_data(session, 46, 5, 0, graph.data(), graph.size()));
+  CHECK_EQ(session.staged_bytes(), graph.size());
+
+  std::array<std::uint8_t, partch::link::kGraphAbortPayloadBytes> payload{};
+  CHECK(partch::link::encode_graph_abort(5, payload.data(), payload.size()));
+  CHECK(session.handle(
+      {MessageType::GraphAbort, 47, payload.data(), payload.size()}, 0));
+  CHECK_EQ(session.staged_bytes(), 0u);
+  CHECK_EQ(session.active_generation(), 1u);
+  CHECK_EQ(sink.calls, 0);
+  return true;
+}
+
 bool stages_a_32_kib_transfer_in_512_byte_chunks_without_activating_it() {
   const std::size_t total_bytes = partch::graph::kMaxGraphBytes;
   std::vector<std::uint8_t> graph(total_bytes, 0xa5);
@@ -236,6 +274,76 @@ bool retries_an_unacknowledged_transfer_three_times_and_stops() {
   return true;
 }
 
+bool treats_duplicate_ack_as_a_successful_transfer() {
+  Transport transport;
+  GraphSink sink;
+  LinkSession session = make_session(transport, sink);
+
+  CHECK(session.send(MessageType::Heartbeat, nullptr, 0, 0));
+  std::array<std::uint8_t, partch::link::kAckPayloadBytes> payload{};
+  CHECK(partch::link::encode_ack(
+      {1, partch::link::AckStatus::Duplicate, 0}, payload.data(),
+      payload.size()));
+  CHECK(session.handle({MessageType::Ack, 1, payload.data(), payload.size()},
+                       1));
+  CHECK(!session.transfer_pending());
+  CHECK(!session.transfer_failed());
+  CHECK_EQ(transport.writes, 1);
+  return true;
+}
+
+bool applies_a_same_sequence_event_once_when_the_ack_is_lost() {
+  Transport transport;
+  GraphSink graph_sink;
+  EventSink event_sink;
+  LinkSession session = make_session(transport, graph_sink);
+  session.set_event_callbacks(on_param, &event_sink, nullptr, nullptr, nullptr,
+                              nullptr, nullptr, nullptr);
+
+  std::array<std::uint8_t, partch::link::kParamSetPayloadBytes> payload{};
+  CHECK(partch::link::encode_param_set({3, 2, 440.0f, 25}, payload.data(),
+                                       payload.size()));
+  const Frame frame{MessageType::ParamSet, 70, payload.data(), payload.size()};
+  transport.fail_writes = 1;
+  CHECK(!session.handle(frame, 0));
+  CHECK_EQ(event_sink.param_calls, 1);
+
+  CHECK(session.handle(frame, 1));
+  CHECK_EQ(event_sink.param_calls, 1);
+  CHECK_EQ(event_sink.last_param.node_id, 3u);
+  return true;
+}
+
+bool commits_a_same_sequence_graph_once_when_the_ack_is_lost() {
+  std::vector<std::uint8_t> graph = load_fixture();
+  graph[8] = 2;
+  graph[9] = 0;
+  graph[10] = 0;
+  graph[11] = 0;
+  const std::uint32_t graph_crc = partch::checksum::crc32_iso_hdlc(
+      graph.data(), graph.size());
+  Transport transport;
+  GraphSink sink;
+  LinkSession session = make_session(transport, sink);
+
+  CHECK(begin_graph(session, 80, 2, graph.size(), graph_crc));
+  CHECK(send_graph_data(session, 81, 2, 0, graph.data(), graph.size()));
+  std::array<std::uint8_t, partch::link::kGraphCommitPayloadBytes> payload{};
+  CHECK(partch::link::encode_graph_commit({2, graph_crc}, payload.data(),
+                                           payload.size()));
+  const Frame frame{MessageType::GraphCommit, 82, payload.data(),
+                    payload.size()};
+  transport.fail_writes = 1;
+  CHECK(!session.handle(frame, 0));
+  CHECK_EQ(sink.calls, 1);
+  CHECK_EQ(session.active_generation(), 2u);
+
+  CHECK(session.handle(frame, 1));
+  CHECK_EQ(sink.calls, 1);
+  CHECK_EQ(session.active_generation(), 2u);
+  return true;
+}
+
 }  // namespace
 
 int main() {
@@ -252,10 +360,18 @@ int main() {
        accepts_duplicate_chunks_once_and_rejects_discontinuous_offsets},
       {"rejects_crc_corruption_and_disconnect_without_touching_active_graph",
        rejects_crc_corruption_and_disconnect_without_touching_active_graph},
+      {"aborts_staging_without_changing_the_active_graph",
+       aborts_staging_without_changing_the_active_graph},
       {"stages_a_32_kib_transfer_in_512_byte_chunks_without_activating_it",
        stages_a_32_kib_transfer_in_512_byte_chunks_without_activating_it},
       {"retries_an_unacknowledged_transfer_three_times_and_stops",
        retries_an_unacknowledged_transfer_three_times_and_stops},
+      {"treats_duplicate_ack_as_a_successful_transfer",
+       treats_duplicate_ack_as_a_successful_transfer},
+      {"applies_a_same_sequence_event_once_when_the_ack_is_lost",
+       applies_a_same_sequence_event_once_when_the_ack_is_lost},
+      {"commits_a_same_sequence_graph_once_when_the_ack_is_lost",
+       commits_a_same_sequence_graph_once_when_the_ack_is_lost},
   };
 
   bool all_passed = true;

@@ -8,8 +8,12 @@ class LinkTest < Minitest::Test
   class FakeTransport
     attr_reader :writes
 
-    def initialize(ack: true)
+    attr_accessor :ack, :heartbeat_ack, :ack_status
+
+    def initialize(ack: true, heartbeat_ack: ack, ack_status: 0)
       @ack = ack
+      @heartbeat_ack = heartbeat_ack
+      @ack_status = ack_status
       @writes = []
       @reads = []
     end
@@ -23,8 +27,12 @@ class LinkTest < Minitest::Test
       if type == Partch::Link::HELLO
         payload = [1, 0, 1, 0, 0, 0, 3].pack("V2C4V")
         @reads << frame(Partch::Link::HELLO_ACK, sequence, payload)
-      elsif type != Partch::Link::HELLO_ACK
-        payload = [sequence, 0, 0].pack("VCCx2")
+      elsif type == Partch::Link::HEARTBEAT && @heartbeat_ack
+        payload = [sequence, @ack_status, 0].pack("VCCx2")
+        @reads << frame(Partch::Link::ACK, sequence, payload)
+      elsif type != Partch::Link::HELLO_ACK &&
+            type != Partch::Link::HEARTBEAT && @ack
+        payload = [sequence, @ack_status, 0].pack("VCCx2")
         @reads << frame(Partch::Link::ACK, sequence, payload)
       end
       bytes.bytesize
@@ -69,6 +77,10 @@ class LinkTest < Minitest::Test
     sleep 0.101
     assert_equal true, Partch::Link.poll
     assert_equal Partch::Link::HEARTBEAT, transport.writes[1].getbyte(5)
+
+    sleep 0.11
+    assert_equal true, Partch::Link.poll
+    assert_equal 2, transport.writes.length
   end
 
   def test_sends_graph_in_512_byte_chunks_and_waits_for_each_ack
@@ -121,5 +133,58 @@ class LinkTest < Minitest::Test
 
     assert_raises(Partch::LinkError) { Partch::Link.send_param(1, 2, 3.0) }
     assert_equal 3, transport.writes.length
+  end
+
+  def test_duplicate_ack_is_successful
+    transport = FakeTransport.new(ack_status: 2)
+    Partch::Link.configure(transport)
+    Partch::Link.poll
+
+    assert Partch::Link.send_param(1, 2, 3.0)
+    assert_equal true, Partch::Link.connected?
+  end
+
+  def test_timeout_marks_link_disconnected_and_hello_ack_reconnects
+    transport = FakeTransport.new(ack: false)
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+
+    assert_raises(Partch::LinkError) { Partch::Link.send_param(1, 2, 3.0) }
+    assert_equal false, Partch::Link.connected?
+    assert_equal :running_xiao_offline, Partch::Link.status.fetch(:state)
+
+    transport.ack = true
+    assert_equal true, Partch::Link.poll
+    assert_equal true, Partch::Link.connected?
+    assert_equal :running_connected, Partch::Link.status.fetch(:state)
+  end
+
+  def test_heartbeat_timeout_marks_link_disconnected_and_reconnects
+    transport = FakeTransport.new(heartbeat_ack: false)
+    Partch::Link.configure(transport)
+    assert_equal true, Partch::Link.poll
+
+    4.times do
+      sleep 0.11
+      Partch::Link.poll
+    end
+    assert_equal false, Partch::Link.connected?
+
+    transport.heartbeat_ack = true
+    assert_equal true, Partch::Link.poll
+    assert_equal true, Partch::Link.connected?
+  end
+
+  def test_failed_graph_transfer_sends_graph_abort
+    transport = FakeTransport.new(ack: false)
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+    bytes = "g".b * 1_025
+    bytes.setbyte(8, 2)
+    graph = Struct.new(:bytes) { def to_graph_ir = bytes }.new(bytes)
+
+    assert_raises(Partch::LinkError) { Partch::Link.send_graph(graph, :volatile) }
+    assert_equal Partch::Link::GRAPH_BEGIN, transport.writes[0].getbyte(5)
+    assert_equal Partch::Link::GRAPH_ABORT, transport.writes.last.getbyte(5)
   end
 end

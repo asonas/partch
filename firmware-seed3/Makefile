@@ -3,6 +3,8 @@ CPP_SOURCES = src/main.cpp
 CPP_SOURCES += src/audio/dsp_engine.cpp
 CPP_SOURCES += src/runtime/control_transaction.cpp
 CPP_SOURCES += src/runtime/mrubyc_runtime.cpp
+CPP_SOURCES += src/link/link_frame.cpp
+CPP_SOURCES += src/link/link_session.cpp
 
 LIBDAISY_DIR = ../lib/libDaisy
 DAISYSP_DIR = ../lib/DaisySP

@@ -10,6 +10,8 @@ CONTROL_TRANSACTION_TEST_BINARY := $(BUILD_DIR)/control_transaction_test
 SOURCE_HISTORY_TEST_BINARY := $(BUILD_DIR)/source_history_test
 MRUBYC_RUNTIME_POLICY_TEST_BINARY := $(BUILD_DIR)/mrubyc_runtime_policy_test
 GRAPH_IR_TEST_BINARY := $(BUILD_DIR)/graph_ir_test
+LINK_FRAME_TEST_BINARY := $(BUILD_DIR)/link_frame_test
+LINK_SESSION_TEST_BINARY := $(BUILD_DIR)/link_session_test
 DAISYSP_SOURCE_DIR := ../../lib/DaisySP/Source
 DAISYSP_UTILITY_DIR := $(DAISYSP_SOURCE_DIR)/Utility
 DSP_TEST_SOURCES := dsp_state_test.cpp \
@@ -22,13 +24,28 @@ SOURCE_HISTORY_TEST_SOURCES := source_history_test.cpp \
 MRUBYC_RUNTIME_POLICY_TEST_SOURCES := mrubyc_runtime_policy_test.cpp
 GRAPH_IR_TEST_SOURCES := graph_ir_test.cpp ../src/graph/graph_ir.cpp \
 	../src/checksum/crc32.cpp
+LINK_FRAME_TEST_SOURCES := link_frame_test.cpp ../src/link/link_frame.cpp \
+	../src/checksum/crc32.cpp
+LINK_SESSION_TEST_SOURCES := link_session_test.cpp ../src/link/link_frame.cpp \
+	../src/link/link_session.cpp ../src/graph/graph_ir.cpp \
+	../src/checksum/crc32.cpp
 
-.PHONY: test graph_ir_test clean
+.PHONY: test graph_ir_test link_frame_test link_session_test clean
 
 graph_ir_test:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(GRAPH_IR_TEST_SOURCES) -o $(GRAPH_IR_TEST_BINARY)
 	$(GRAPH_IR_TEST_BINARY)
+
+link_frame_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(LINK_FRAME_TEST_SOURCES) -o $(LINK_FRAME_TEST_BINARY)
+	$(LINK_FRAME_TEST_BINARY)
+
+link_session_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(LINK_SESSION_TEST_SOURCES) -o $(LINK_SESSION_TEST_BINARY)
+	$(LINK_SESSION_TEST_BINARY)
 
 test:
 	mkdir -p $(BUILD_DIR)
@@ -38,15 +55,20 @@ test:
 	$(CXX) $(CXXFLAGS) $(SOURCE_HISTORY_TEST_SOURCES) -o $(SOURCE_HISTORY_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(MRUBYC_RUNTIME_POLICY_TEST_SOURCES) -o $(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(GRAPH_IR_TEST_SOURCES) -o $(GRAPH_IR_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(LINK_FRAME_TEST_SOURCES) -o $(LINK_FRAME_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(LINK_SESSION_TEST_SOURCES) -o $(LINK_SESSION_TEST_BINARY)
 	$(SPSC_TEST_BINARY)
 	$(DSP_TEST_BINARY)
 	$(CONTROL_TRANSACTION_TEST_BINARY)
 	$(SOURCE_HISTORY_TEST_BINARY)
 	$(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
 	$(GRAPH_IR_TEST_BINARY)
+	$(LINK_FRAME_TEST_BINARY)
+	$(LINK_SESSION_TEST_BINARY)
 
 clean:
 	rm -f $(SPSC_TEST_BINARY) $(DSP_TEST_BINARY) \
 		$(CONTROL_TRANSACTION_TEST_BINARY) $(SOURCE_HISTORY_TEST_BINARY) \
 		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY) \
-		$(GRAPH_IR_TEST_BINARY)
+		$(GRAPH_IR_TEST_BINARY) \
+		$(LINK_FRAME_TEST_BINARY) $(LINK_SESSION_TEST_BINARY)
