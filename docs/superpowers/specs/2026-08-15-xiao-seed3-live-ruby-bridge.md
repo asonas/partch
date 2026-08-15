@@ -3,7 +3,8 @@
 ## 文書の位置づけ
 
 この文書は、XIAO RP2040とSeed3を分離したPartchの現行実装契約である。
-設計上の正本は[XIAO RP2040とSeed3の分離アーキテクチャ](</Users/asonas/Obsidian/asonas/projects/partch/XIAO RP2040とSeed3の分離アーキテクチャ.md>)であり、この文書はその内容をリポジトリ内の実装境界と受入条件へ転記する。
+確認済み設計の出典は、Obsidian vaultのarchitecture note「XIAO RP2040とSeed3の分離アーキテクチャ」である。
+リポジトリ内では[Basic Oscillator v4設計](../../modules/basic-oscillator-v4.md)を参照し、この文書へ実装境界と受入条件を転記する。
 
 旧設計にある「Seed3上でPicoRubyを動かす」構成と「XIAOが音声を担当する」構成は、現行仕様では採用しない。
 XIAOは制御プレーン、Seed3は音声処理プレーンとハードウェア入出力を担当する。
@@ -27,6 +28,18 @@ MIDI THRUはSeed3のファームウェアを経由せず、既存回路で入力
 初期グラフは単一ボイスとし、最大32ノード、Graph IRは最大32 KiBに制限する。
 初期ノード候補は`oscillator`、`mixer`、`adsr`、`lowpass`、`gain`、`stereo_output`とする。
 グラフはSeed3でノード数、接続、循環参照、パラメーター範囲、必要メモリ、対応ノード種別を検証し、検証に失敗した場合は現在のグラフを維持する。
+
+## グラフの状態
+
+**active graph**は、Seed3が現在の音声コールバックで実行しているグラフである。
+Graph IRの転送と検証に成功しても、QSPIへ書き込まない限りactive graphだけが更新され、保存世代は変わらない。
+
+**QSPI committed/installed graph**は、明示的な`install!`または保存操作によってQSPIへ書き込み、読み戻し、長さ、CRC、commit状態の検証まで成功したGraph IRである。
+active graphとQSPI committed/installed graphは別の状態であり、active graphの更新だけではQSPI committed/installed graphを更新しない。
+
+Seed3の実行中にXIAOとの通信が切断されても、Seed3は現在のactive graphをrebootまで維持し、QSPI committed/installed graphを読み直さない。
+XIAOが接続されていない状態でbootした場合だけ、Seed3はQSPIから最新の有効なcommitted/installed graphを復元してactive graphにする。
+boot時に復元できるcommitted/installed graphがない場合、active graphは存在せず、Seed3は無音で待機する。
 
 ## ハードウェアリンク
 
@@ -66,6 +79,7 @@ Graph IRの保存形式の識別子は`PGRF`とする。
 XIAOはRubyの定義からGraph IRを生成し、Seed3はGraph IRを検証して固定ノードテーブルとトポロジカルな実行順序へ変換する。
 グラフ更新は一つのトランザクションとして扱い、受信途中のデータや検証に失敗したデータを現在の実行計画へ反映しない。
 検証に成功した実行計画は、次の音声ブロック境界で切り替える。
+この切替はactive graphを更新するが、QSPI committed/installed graphを自動更新しない。
 
 ポット入力をGraph IRへ割り当てるbindingには`offline_safe` bitを持たせる。
 `offline_safe` bitが立ったポットバインディングだけがXIAO不在時にSeed3内で直接適用できる。
@@ -123,8 +137,11 @@ LED表示は次のとおりとする。
 
 ## XIAOオフライン時の動作
 
-XIAOとの通信が切れた場合、Seed3は最後に保存した有効なグラフを再生する。
-保存グラフが存在しない、または保存グラフの検証に失敗した場合は無音で待機し、`NO_VALID_GRAPH`を示す。
+実行中にXIAOとの通信が切れた場合、Seed3は現在のactive graphをrebootまで再生する。
+このruntime disconnectではQSPI committed/installed graphを読み直さず、active graphを切り替えない。
+
+XIAOが不在のままbootした場合、Seed3はQSPIから最新の有効なcommitted/installed graphだけを復元してactive graphにする。
+復元対象が存在しない、またはcommitted/installed graphの検証に失敗した場合はactive graphを作らず、無音で待機して`NO_VALID_GRAPH`を示す。
 
 XIAO不在時は、Graph IRの`offline_safe` bitが立ったポットバインディングだけをSeed3内でローカルに適用する。
 MIDIはローカル適用せず、hardware THRUだけを維持する。
@@ -139,12 +156,12 @@ Graph IRの保存領域はQSPIのoffset `0x7a0000`/`0x7b0000`に置く。
 各領域は64KiBとし、二世代交互書き込みで保存する。
 保存対象は`PGRF` Graph IRであり、`RITE0400` bytecodeではない。
 
-グラフの評価成功だけではQSPIへ保存しない。
-明示的な`install!`または保存操作が要求されたときだけ、評価済みの有効なGraph IRを非アクティブ世代へ書き込む。
+active graphの評価成功だけではQSPIへ保存しない。
+明示的な`install!`または保存操作が要求されたときだけ、評価済みのactive graphを非アクティブ世代へ書き込み、QSPI committed/installed graphにする。
 書き込み、読み戻し、長さ、CRCのいずれかに失敗した場合は、直前の有効世代を維持する。
 
-起動時は二世代を検証し、より新しい有効世代を復元する。
-有効世代がない場合は`NO_VALID_GRAPH`、QSPIの入出力または保存処理に失敗した場合は`STORAGE_ERROR`とする。
+offline boot時は二世代を検証し、より新しい有効なQSPI committed/installed graphだけをactive graphへ復元する。
+有効なcommitted/installed graphがない場合は`NO_VALID_GRAPH`、QSPIの入出力または保存処理に失敗した場合は`STORAGE_ERROR`とする。
 
 ## 受入条件と測定方法
 
@@ -160,11 +177,15 @@ callback overrunの許容値は0とする。
 左右チャンネルを同じデジタル出力バッファから記録し、対応するサンプルを比較する。
 左右同一の許容誤差は0サンプル差とする。
 
-### 制御反映
+### 接続時の制御反映
 
-MIDIイベントとPOTイベントそれぞれについて、入力を検出した時刻と音声へ制御が反映された最初の音声ブロックの時刻を記録する。
-各イベントの制御反映は5ms以下を目標とし、測定結果は最大値とイベント種別ごとの件数を記録する。
+5ms以下の目標は、`RUNNING_CONNECTED`状態におけるPOT、MIDI、parameter controlの伝播だけに適用する。
+各イベントについて、connected UARTでSeed3が制御を受け付けた時刻と、Seed3の音声動作へ制御が反映された最初の音声ブロックの時刻を記録する。
+POT、MIDI、parameter controlそれぞれの制御反映は5ms以下を目標とし、測定結果は最大値とイベント種別ごとの件数を記録する。
 5msを超えたイベントは目標未達として扱い、平均値で相殺しない。
+
+Graph IRの全転送、検証、active graphへの切替、`install!`によるQSPI committed/installed graphの作成は、5msの制御反映目標とは別の受入確認とする。
+XIAOオフライン時にMIDIをSeed3がローカル適用しないことも別の受入確認とし、5msのconnected-state目標へ含めない。
 
 ### 契約確認
 
@@ -177,7 +198,7 @@ MIDIイベントとPOTイベントそれぞれについて、入力を検出し�
 
 ## 参照資料
 
-- [XIAO RP2040とSeed3の分離アーキテクチャ](</Users/asonas/Obsidian/asonas/projects/partch/XIAO RP2040とSeed3の分離アーキテクチャ.md>)
+- Obsidian vaultのarchitecture note「XIAO RP2040とSeed3の分離アーキテクチャ」（確認済み設計の出典）
 - [Basic Oscillator v4設計](../../modules/basic-oscillator-v4.md)
 - [Seed3 Live Ruby Firmwareの履歴](../../modules/seed3-live-ruby-firmware.md)
 - [旧Seed3 Live Ruby Firmware設計](2026-08-08-seed3-live-ruby-firmware-design.md)

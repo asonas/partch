@@ -5,6 +5,8 @@
 Basic Oscillator v4の現行実装は、XIAO RP2040を制御プレーン、Seed3を音声処理プレーンおよびハードウェア入出力プレーンとする。
 XIAOはPicoRubyとR2P2のREPLでRubyを実行してGraph IRを生成し、Seed3はGraph IRをネイティブDSPへ変換する。
 ピン、フレーム、状態、オフライン動作、QSPI形式、受入条件は[XIAO RP2040とSeed3のLive Ruby Bridge実装契約](../superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)で定義する。
+runtimeのactive graphはSeed3が現在実行しているグラフであり、QSPI committed/installed graphは明示的な`install!`で保存したグラフである。
+実行中のXIAO disconnectではactive graphをrebootまで維持し、offline bootでは最新の有効なQSPI committed/installed graphだけをactive graphへ復元する。
 
 ## 文書の目的
 
@@ -140,6 +142,9 @@ Seed3は、リアルタイムDSPとハードウェア入出力を担当する。
 XIAO RP2040はPicoRubyとR2P2による制御プレーンである。
 XIAOはRubyの音楽的な定義、Graph IRの生成、MIDIとポットイベントへの高度な反応を担当する。
 Seed3はRubyを解釈せず、受信したGraph IRだけを音声処理へ使用する。
+runtimeのactive graphとQSPI committed/installed graphは別に管理する。
+Graph IRの転送と検証がactive graphを更新しても、`install!`を実行するまでQSPI committed/installed graphは更新しない。
+XIAO disconnect中はactive graphをrebootまで維持し、offline boot時だけ最新の有効なQSPI committed/installed graphを復元する。
 
 Seed3は従来のDaisy Seedとピン配置および基板外形に互換性がある。
 v4はSeed3を基準機とするが、基板間の電気接続はSeed互換の1×20ソケット2列を維持する。
@@ -247,6 +252,7 @@ Seed3のオーディオコールバックは、事前に構築したDaisySPな�
 
 XIAOとSeed3の間には、固定形式のGraph IRとパラメーターイベントの通信境界を置く。
 Seed3はGraph IRを検証し、グラフ変更をオーディオブロック境界で反映する。
+この反映はruntimeのactive graphを更新するが、QSPI committed/installed graphへの保存は行わない。
 
 オーディオコールバック内では、次の処理を行わない。
 
@@ -258,7 +264,8 @@ Seed3はGraph IRを検証し、グラフ変更をオーディオブロック境�
 - DSPグラフの破壊的な組み替え
 
 最初のPoCは48kHz stereo、32-frame blockで実行する。
-Graph IRの切替は、切替時の無音ブロックが0になることを確認する。
+Graph IRの切替は、active graphの切替時に無音ブロックが0になることを確認する。
+runtime disconnectでactive graphが維持されること、offline bootで最新の有効なQSPI committed/installed graphだけが復元されることを別々に確認する。
 
 ## PicoRubyの配置方針
 
@@ -273,7 +280,7 @@ XIAOからSeed3へ送るのはGraph IRと制御イベントであり、Rubyソ�
 起動時のRubyパッチが構文エラー、未対応ノード、循環接続、リソース超過を含む場合は発音を開始しない。
 エラー内容はUSBコンソールへ出力する。
 
-動作中に受け取った変更が不正な場合は、その変更を破棄し、直前の正常なDSPグラフを維持する。
+動作中に受け取った変更が不正な場合は、その変更を破棄し、直前の正常なactive graphを維持する。
 パラメーター更新がキュー容量を超える場合は、同じパラメーターへの古い更新を新しい値で置き換え、キューを無制限に増やさない。
 
 ### リアルタイム処理
@@ -303,6 +310,8 @@ Seed3上のPicoRuby移植を前提にしないため、Ruby VMの容量をSeed3�
 - XIAOとSeed3を1,000,000 baudのUARTで接続する
 - Seed3が48kHz stereo、32-frame blockでネイティブDSPを実行する
 - Graph IR切替時の無音ブロックとcallback overrunを測定する
+- `RUNNING_CONNECTED`状態のPOT、MIDI、parameter controlがSeed3の音声動作へ5ms以下で反映されることを測定する
+- Graph IR全転送と`install!`、XIAOオフライン時のMIDI非適用を5ms目標とは別に確認する
 
 ### Gate 2：SMDインターフェース基板
 
