@@ -1,0 +1,314 @@
+# frozen_string_literal: true
+
+module Partch
+  class LinkError < StandardError; end
+
+  module Link
+    FRAME_HEADER_BYTES = 20
+    PROTOCOL_VERSION = 1
+    MAX_GRAPH_BYTES = 32 * 1024
+    GRAPH_DATA_BYTES = 512
+    GRAPH_DATA_PREFIX_BYTES = 8
+    MAX_FRAME_PAYLOAD_BYTES = GRAPH_DATA_BYTES + GRAPH_DATA_PREFIX_BYTES
+    ACK_TIMEOUT_SECONDS = 0.1
+    MAX_TRANSFER_ATTEMPTS = 3
+
+    HELLO = 0x01
+    HELLO_ACK = 0x02
+    HEARTBEAT = 0x03
+    GRAPH_BEGIN = 0x10
+    GRAPH_DATA = 0x11
+    GRAPH_COMMIT = 0x12
+    GRAPH_ABORT = 0x13
+    GRAPH_GET = 0x14
+    GRAPH_READ_BEGIN = 0x15
+    GRAPH_READ_DATA = 0x16
+    GRAPH_READ_END = 0x17
+    PARAM_SET = 0x20
+    NOTE_EVENT = 0x21
+    POT_EVENT = 0x22
+    MIDI_EVENT = 0x23
+    STATUS = 0x30
+    ACK = 0x7f
+    ERROR = 0x80
+
+    module Frame
+      module_function
+
+      def encode(type, sequence, payload = "".b)
+        payload = payload.to_s.b
+        header = ["PTCH", PROTOCOL_VERSION, type, FRAME_HEADER_BYTES,
+                  sequence, payload.bytesize, Link.crc32(payload)].pack("a4CCvVVV")
+        header + payload
+      end
+    end
+
+    class << self
+      def configure(transport)
+        @transport = transport
+        @connected = false
+        @rx_buffer = "".b
+        @next_sequence = 1
+        @hello_sent_at = nil
+        @last_heartbeat_sent_at = nil
+        @waiting_sequence = nil
+        @ack_error = nil
+        @status = {
+          connected: false,
+          state: :running_xiao_offline,
+          active_generation: 0,
+          active_crc32: 0,
+          persisted_generation: 0,
+          feature_bits: 0
+        }
+        self
+      end
+
+      def transport=(transport)
+        configure(transport)
+      end
+
+      def connected?
+        @connected == true
+      end
+
+      def poll
+        return false unless @transport
+
+        if !connected? && hello_due?
+          sequence = next_sequence
+          write_frame(HELLO, sequence, hello_payload)
+          @hello_sent_at = monotonic_time
+        elsif connected? && heartbeat_due?
+          write_frame(HEARTBEAT, next_sequence, "".b)
+          @last_heartbeat_sent_at = monotonic_time
+        end
+        read_available
+        connected?
+      end
+
+      def status
+        @status.dup
+      end
+
+      def send_graph(graph, mode = :volatile)
+        ensure_connected!
+        bytes = graph.respond_to?(:to_graph_ir) ? graph.to_graph_ir : graph
+        unless bytes.is_a?(String) && bytes.bytesize <= MAX_GRAPH_BYTES &&
+               bytes.bytesize >= FRAME_HEADER_BYTES
+          raise LinkError, "invalid Graph IR"
+        end
+
+        generation = bytes.byteslice(8, 4).unpack1("V")
+        mode_id = graph_mode(mode)
+        request(GRAPH_BEGIN,
+                [generation, bytes.bytesize, crc32(bytes), mode_id, 0, 0, 0].pack("V3C4"))
+        offset = 0
+        while offset < bytes.bytesize
+          chunk = bytes.byteslice(offset, GRAPH_DATA_BYTES)
+          request(GRAPH_DATA, [generation, offset].pack("V2") + chunk)
+          offset += chunk.bytesize
+        end
+        request(GRAPH_COMMIT, [generation, crc32(bytes)].pack("V2"))
+        true
+      rescue StandardError => error
+        raise error if error.is_a?(LinkError)
+
+        raise LinkError, error.message
+      end
+
+      def send_param(node_id, parameter_id, target, ramp_ms = 0, **options)
+        ensure_connected!
+        ramp_ms = options.fetch(:ramp_ms, ramp_ms)
+        payload = [node_id, parameter_id, target.to_f, ramp_ms, 0].pack("vvevv")
+        request(PARAM_SET, payload)
+        true
+      rescue StandardError => error
+        raise error if error.is_a?(LinkError)
+
+        raise LinkError, error.message
+      end
+
+      def send_note(channel, note, velocity, on = true, **options)
+        ensure_connected!
+        on = options.fetch(:on, on)
+        request(NOTE_EVENT, [channel, note, velocity, on ? 1 : 0].pack("C4"))
+        true
+      rescue StandardError => error
+        raise error if error.is_a?(LinkError)
+
+        raise LinkError, error.message
+      end
+
+      def crc32(bytes)
+        value = 0xffffffff
+        bytes.to_s.each_byte do |byte|
+          value ^= byte
+          8.times do
+            value = (value >> 1) ^ ((value & 1).zero? ? 0 : 0xedb88320)
+          end
+        end
+        (~value) & 0xffffffff
+      end
+
+      private
+
+      def ensure_connected!
+        raise LinkError, "Seed3 is not connected" unless connected?
+      end
+
+      def hello_due?
+        @hello_sent_at.nil? || monotonic_time - @hello_sent_at >= 0.1
+      end
+
+      def heartbeat_due?
+        @last_heartbeat_sent_at.nil? || monotonic_time - @last_heartbeat_sent_at >= 0.1
+      end
+
+      def hello_payload
+        [PROTOCOL_VERSION, 0, MAX_GRAPH_BYTES, 32, 0, 0, 0].pack("v2Vv2V2")
+      end
+
+      def graph_mode(mode)
+        case mode
+        when :volatile, 0 then 0
+        when :install, 1 then 1
+        else raise LinkError, "unknown graph mode: #{mode.inspect}"
+        end
+      end
+
+      def next_sequence
+        sequence = @next_sequence
+        @next_sequence = (@next_sequence + 1) & 0xffffffff
+        @next_sequence = 1 if @next_sequence.zero?
+        sequence
+      end
+
+      def write_frame(type, sequence, payload)
+        bytes = Frame.encode(type, sequence, payload)
+        result = @transport.write(bytes)
+        unless result.nil? || result == bytes.bytesize
+          raise LinkError, "UART write failed"
+        end
+        bytes
+      rescue NoMethodError => error
+        raise LinkError, error.message
+      end
+
+      def request(type, payload)
+        sequence = next_sequence
+        MAX_TRANSFER_ATTEMPTS.times do
+          @waiting_sequence = sequence
+          @ack_error = nil
+          write_frame(type, sequence, payload)
+          deadline = monotonic_time + ACK_TIMEOUT_SECONDS
+          while @waiting_sequence && monotonic_time < deadline
+            read_available
+            break unless @waiting_sequence
+
+            sleep(0.001)
+          end
+          return true unless @waiting_sequence
+        end
+
+        @waiting_sequence = nil
+        raise LinkError, "ACK timeout for sequence #{sequence}"
+      end
+
+      def read_available
+        return unless @transport.respond_to?(:read_nonblock)
+
+        loop do
+          chunk = @transport.read_nonblock(1024)
+          break if chunk.nil? || chunk.empty?
+
+          @rx_buffer << chunk.to_s.b
+          decode_frames
+        end
+      rescue IO::WaitReadable, EOFError
+        nil
+      rescue NoMethodError => error
+        raise LinkError, error.message
+      end
+
+      def decode_frames
+        loop do
+          return if @rx_buffer.bytesize < FRAME_HEADER_BYTES
+          unless @rx_buffer.byteslice(0, 4) == "PTCH" &&
+                 @rx_buffer.getbyte(4) == PROTOCOL_VERSION &&
+                 @rx_buffer.byteslice(6, 2).unpack1("v") == FRAME_HEADER_BYTES
+            @rx_buffer = "".b
+            raise LinkError, "invalid UART frame header"
+          end
+
+          payload_size = @rx_buffer.byteslice(12, 4).unpack1("V")
+          if payload_size > MAX_FRAME_PAYLOAD_BYTES
+            @rx_buffer = "".b
+            raise LinkError, "UART payload is too large"
+          end
+          total_size = FRAME_HEADER_BYTES + payload_size
+          return if @rx_buffer.bytesize < total_size
+
+          frame = @rx_buffer.byteslice(0, total_size)
+          @rx_buffer = @rx_buffer.byteslice(total_size..-1).to_s.b
+          payload = frame.byteslice(FRAME_HEADER_BYTES, payload_size)
+          expected_crc = frame.byteslice(16, 4).unpack1("V")
+          raise LinkError, "UART CRC mismatch" unless crc32(payload) == expected_crc
+
+          handle_frame(frame.getbyte(5), frame.byteslice(8, 4).unpack1("V"), payload)
+        end
+      end
+
+      def handle_frame(type, sequence, payload)
+        case type
+        when HELLO_ACK
+          raise LinkError, "invalid HELLO_ACK" unless payload.bytesize == 16
+
+          fields = payload.unpack("V2C4V")
+          @connected = true
+          @status = {
+            connected: true,
+            state: link_state(fields[2]),
+            active_generation: fields[0],
+            active_crc32: 0,
+            persisted_generation: fields[1],
+            feature_bits: fields[6]
+          }
+        when ACK
+          raise LinkError, "invalid ACK" unless payload.bytesize == 8
+
+          target, ack_status, _detail = payload.unpack("VCCx2")
+          return unless @waiting_sequence == target
+
+          @waiting_sequence = nil
+          @ack_error = ack_status != 0
+          raise LinkError, "Seed3 rejected sequence #{target}" if @ack_error
+        when ERROR
+          raise LinkError, "Seed3 returned an error"
+        end
+      end
+
+      def link_state(value)
+        {
+          0 => :booting,
+          1 => :running_connected,
+          2 => :running_xiao_offline,
+          3 => :no_valid_graph,
+          4 => :graph_error,
+          5 => :protocol_error,
+          6 => :storage_error
+        }.fetch(value, :protocol_error)
+      end
+
+      def monotonic_time
+        if Process.respond_to?(:clock_gettime) && defined?(Process::CLOCK_MONOTONIC)
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        else
+          Time.now.to_f
+        end
+      end
+    end
+
+    configure(nil)
+  end
+end
