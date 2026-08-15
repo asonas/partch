@@ -1,5 +1,7 @@
 # Partch v3 - アーキテクチャ設計ドキュメント
 
+> **履歴文書**：この文書はRP2350またはXIAO RP2040とDSPマイコンを分離する旧設計の経緯を記録する。現行のピン、Graph IR、UART、状態、オフライン動作、QSPI形式は、[XIAO RP2040とSeed3のLive Ruby Bridge実装契約](docs/superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)を参照する。
+
 > Rubyで書いて、マイコンで鳴らす。制御とDSPを分離した分散モジュラーシンセサイザー。
 
 ---

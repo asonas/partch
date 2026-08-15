@@ -1,5 +1,7 @@
 # Partch Basic Oscillator Module
 
+> **履歴文書**：この文書はXIAO RP2040単体で音声処理を行う旧設計を記録する。現行のXIAO RP2040とSeed3の分離仕様は、[XIAO RP2040とSeed3のLive Ruby Bridge実装契約](../superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)を参照する。
+
 Eurorack フォーマットの基本オシレーターモジュール。Ruby DSL でプログラム可能。
 
 ## コンセプト

@@ -1,5 +1,11 @@
 # Basic Oscillator v4 設計
 
+## 現行実装仕様
+
+Basic Oscillator v4の現行実装は、XIAO RP2040を制御プレーン、Seed3を音声処理プレーンおよびハードウェア入出力プレーンとする。
+XIAOはPicoRubyとR2P2のREPLでRubyを実行してGraph IRを生成し、Seed3はGraph IRをネイティブDSPへ変換する。
+ピン、フレーム、状態、オフライン動作、QSPI形式、受入条件は[XIAO RP2040とSeed3のLive Ruby Bridge実装契約](../superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)で定義する。
+
 ## 文書の目的
 
 Basic Oscillator v4は、表面実装が必要な回路と手はんだする部品を別の基板へ分け、ピンヘッダで組み立てられる構成を採用する。
@@ -13,7 +19,8 @@ v4は、次の条件を満たすBasic Oscillatorを目指す。
 
 - Ruby DSLでオシレーター、フィルター、エンベロープ、接続、パラメーターを記述できる
 - サンプル生成はDaisySPなどのネイティブDSPが担当する
-- PicoRubyをSeed3上で動かす
+- XIAO RP2040上のPicoRubyとR2P2でRubyを実行し、Graph IRをSeed3へ送信する
+- Seed3上でGraph IRを検証し、ネイティブDSPとして音声を生成する
 - ポットやジャックなどの機械部品をスルーホールで手はんだできる
 - 電源、MIDI絶縁、信号調整などの表面実装回路を別基板へ分離する
 - Seed3と各基板をソケットとピンヘッダで交換可能に接続する
@@ -58,7 +65,10 @@ v4は、パネル側からケース奥へ向かって三層を平行に積み重
   電源、MIDI、フィルター、保護、前面USB-C
        │ Seed互換1×20ソケット2列
 [Seed3]
-  PicoRuby、Partch DSL、DaisySP、オーディオコーデック
+  Graph IR検証、ネイティブDSP、ADC、MIDI、QSPI
+       │ 専用UART
+[XIAO RP2040]
+  PicoRuby、R2P2、Ruby Graph IR生成
 ```
 
 この構成は、Eurorack-blocksのTHTフロント基板、SMDバック基板、Daisy Patch Submoduleという分割や、Befaco製品のCONTROL基板とMAIN基板の分割と同じ考え方を採る。
@@ -117,16 +127,19 @@ MIDIと同じようにbuckコンバーターをドーターカードへ出す案
 
 ### Seed3
 
-Seed3は、Ruby実行環境とリアルタイムDSPを一つのマイコンへ集約する。
+Seed3は、リアルタイムDSPとハードウェア入出力を担当する。
 
-- PicoRubyの最小Daisy向けポート
-- Partch Ruby DSL
-- DaisySPによるDSPグラフ
+- Graph IRの検証とネイティブDSP実行計画の構築
+- DaisySPなどのネイティブDSP
 - ポットを読むADC
 - MIDIを受けるUART
 - ステータスLEDを制御するGPIO
 - 内蔵オーディオコーデック
-- SDRAMとQSPIフラッシュ
+- QSPIフラッシュへのGraph IR保存
+
+XIAO RP2040はPicoRubyとR2P2による制御プレーンである。
+XIAOはRubyの音楽的な定義、Graph IRの生成、MIDIとポットイベントへの高度な反応を担当する。
+Seed3はRubyを解釈せず、受信したGraph IRだけを音声処理へ使用する。
 
 Seed3は従来のDaisy Seedとピン配置および基板外形に互換性がある。
 v4はSeed3を基準機とするが、基板間の電気接続はSeed互換の1×20ソケット2列を維持する。
@@ -161,15 +174,18 @@ Seed3との接続には、標準の1×20ソケットを2列使う。
 v4が使用する信号は次のとおりである。
 
 - A0からA3：ポット4系統
-- UART RX：MIDI入力
-- GPIO：ステータスLED
-- AUDIO OUT LとR：ステレオ音声出力
+- D14/USART1_RX：MIDI入力
+- D0/PB12：ステータスLED
+- pin18/pin19：AUDIO OUT L/R
 - D29とD30：外部USB D−とD+
 - VIN：5V入力
 - 3V3A：ポット用アナログ基準電源
 - GNDとAGND：デジタルおよびアナログのリターン
 
 未使用ピンは独自用途へ固定せず、Seed互換ソケット上で保持する。
+
+XIAOとSeed3の専用UARTは、XIAO D6/GP0/UART0_TXからSeed3 D1/PC11/USART3_RXへ、Seed3 D2/PC10/USART3_TXからXIAO D7/GP1/UART0_RXへ接続する。
+XIAOとSeed3は共通DGNDを持ち、信号は3.3V CMOS、1,000,000 baud、8 data bits、no parity、1 stop bitとする。
 
 ## 前面USB
 
@@ -180,7 +196,8 @@ USB D−とD+は、SMD基板内でSeed3のD29とD30へ配線する。
 差動ペアは短く保ち、リターン経路を連続させる。
 CC抵抗、ESD保護、VBUSと5Vレールの電源切り替えもSMD基板へ置き、USB信号をTHT基板のコネクタへ通さない。
 
-Seed3上のUSB-Cは、単体PoC、復旧、基板から取り外した状態での書き込みに利用できる。
+Seed3のD29/D30はUSB D−/D+へ接続する。
+RubyのREPLはXIAOのUSB CDCを使用し、Seed3の音声コールバックへUSB処理を持ち込まない。
 
 ## 機構設計
 
@@ -201,10 +218,11 @@ v4初版の組み立て後に、操作性と実寸を基に再評価する。
 ピンヘッダだけで基板の荷重を受けない。
 THT操作基板とSMD基板は複数のスペーサーで固定し、ジャックの抜き差しや電源ケーブルの挿抜による曲げを抑える。
 
-## RubyとDSPの境界
+## XIAOのRubyとSeed3のDSPの境界
 
-Rubyは、音声サンプルを一つずつ計算しない。
-Partch DSLでDSPグラフとパラメーターを記述し、DaisySPのネイティブオブジェクトを構築する。
+Rubyは音声サンプルを一つずつ計算しない。
+XIAO上のPartch DSLはDSPグラフとパラメーターを記述し、Graph IRへ変換する。
+Seed3はGraph IRを検証して、DaisySPなどのネイティブDSPによる実行計画を構築する。
 
 次のコードは、DSLで表現したい内容を示す概念例である。
 構文は確定仕様ではない。
@@ -219,44 +237,34 @@ filter.connect(env)
 Output.stereo(env, env)
 ```
 
-DSLの具体的な構文は別の設計で確定する。
-v4のハードウェア設計は、グラフ構築、パラメーター変更、MIDIイベント、ポット入力を扱える実行境界を提供する。
+DSLの具体的な構文とGraph IRのバイナリレコードは、[Live Ruby Bridge実装契約](../superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)と後続Taskで確定する。
+v4のハードウェア設計は、グラフ構築、パラメーター変更、MIDIイベント、ポット入力をXIAOとSeed3の間で扱える実行境界を提供する。
 
 ### 実行モデル
 
-Ruby VMは、DSL評価、MIDIイベント処理、ポット値のマッピング、DSPグラフの変更要求を担当する。
-オーディオコールバックは、DaisySPオブジェクトによるサンプル生成だけを担当する。
+XIAOのRuby VMは、DSL評価、MIDIイベント処理、ポット値のマッピング、DSPグラフの変更要求を担当する。
+Seed3のオーディオコールバックは、事前に構築したDaisySPなどのネイティブDSP実行計画によるサンプル生成だけを担当する。
 
-Ruby VMとオーディオコールバックの間には、固定長のコマンドキューとパラメーターストアを置く。
-グラフ変更はRuby側で検証し、オーディオブロック境界で反映する。
+XIAOとSeed3の間には、固定形式のGraph IRとパラメーターイベントの通信境界を置く。
+Seed3はGraph IRを検証し、グラフ変更をオーディオブロック境界で反映する。
 
 オーディオコールバック内では、次の処理を行わない。
 
-- Rubyコードの評価
-- Ruby GC
+- Ruby VMの実行
 - 動的メモリ確保
 - ファイル入出力
+- USB、UART、QSPIアクセス
 - USBログ出力
 - DSPグラフの破壊的な組み替え
 
-最初のPoCは48kHzで実行する。
-Seed3の192kHz対応は、PicoRubyポートと48kHzのDSP処理が安定した後に評価する。
+最初のPoCは48kHz stereo、32-frame blockで実行する。
+Graph IRの切替は、切替時の無音ブロックが0になることを確認する。
 
-## PicoRubyの移植方針
+## PicoRubyの配置方針
 
-PicoRubyは2026年7月時点でRP2040、RP2350、ESP32を公式にサポートしているが、STM32は公式サポート対象ではない。
-v4は、最初から汎用STM32ポートを完成させる計画を採らない。
-
-最初の到達点は、Seed3に限定した最小ポートである。
-
-1. Seed3上でPicoRuby VMを起動する
-2. USBコンソールへRubyの評価結果を出力する
-3. RubyからC APIを呼び出す
-4. RubyからDaisySPのサイン波を設定する
-5. オーディオコールバックを止めずにパラメーターを変更する
-
-Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分ける。
-その時点で、PicoRuby本体へ還元できる単位を判断する。
+PicoRubyとR2P2はXIAO RP2040へ配置する。
+Seed3へPicoRubyまたはRuby VMを移植せず、Seed3側はGraph IRとネイティブDSPだけを実装する。
+XIAOからSeed3へ送るのはGraph IRと制御イベントであり、Rubyソース、Ruby VM状態、音声サンプルではない。
 
 ## エラー処理
 
@@ -285,16 +293,16 @@ Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分�
 
 ## 検証計画
 
-検証は、最大の不確実性であるPicoRubyのSeed3移植から始める。
-基板発注を先に進めると、Ruby実行環境が成立しない場合にハードウェアの前提も変わるためである。
+検証は、XIAOのRuby制御とSeed3のネイティブDSPをつなぐGraph IRとUART境界から始める。
+Seed3上のPicoRuby移植を前提にしないため、Ruby VMの容量をSeed3の音声処理と競合させない。
 
-### Gate 1：Seed3単体
+### Gate 1：XIAOとSeed3の契約
 
-- 既存のlibDaisyサンプルでサイン波を出す
-- Seed3上でPicoRuby VMを起動する
-- USBコンソールでRubyコードを評価する
-- RubyからDaisySPのサイン波を設定する
-- Ruby GC発生中もオーディオ期限を満たすか計測する
+- XIAOのUSB CDC REPLでRubyを評価する
+- XIAOがGraph IRを生成し、Seed3が検証する
+- XIAOとSeed3を1,000,000 baudのUARTで接続する
+- Seed3が48kHz stereo、32-frame blockでネイティブDSPを実行する
+- Graph IR切替時の無音ブロックとcallback overrunを測定する
 
 ### Gate 2：SMDインターフェース基板
 
@@ -314,11 +322,11 @@ Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分�
 
 ### Gate 4：三層統合
 
-- 4個のポットをRuby DSLのパラメーターへ割り当てる
+- 4個のポットをSeed3で読み、XIAOのRuby DSLのパラメーターへ割り当てる
 - MIDI IN、MIDI THRU、LEDを同時に動かす
-- 前面USBからコード転送とログ取得を行う
+- XIAOの前面USBからREPLへ接続する
 - ステレオ音声を出力する
-- 最大DSP負荷、Ruby GC、USB通信を同時に発生させる
+- 最大DSP負荷、XIAOのUSB通信、UART通信を同時に発生させる
 - パネル裏からの奥行きが40mm以内であることを実測する
 
 ## 次の設計作業
@@ -329,11 +337,11 @@ Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分�
 2. 電源容量とbuckコンバーター回路
 3. MIDI、ポット、音声出力、USBの回路
 4. 三層スタックの機構寸法
-5. PicoRuby Seed3ポートとDaisySPブリッジのソフトウェア設計
+5. XIAOのPicoRuby/R2P2とSeed3のGraph IRおよびUARTブリッジのソフトウェア設計
 
 ## v4初版に含めない事項
 
-- 汎用STM32向けPicoRubyポートの完成
+- Seed3上のPicoRubyポート
 - 192kHzでの常用
 - 6HP版
 - 自作STM32、SDRAM、オーディオコーデック基板
@@ -352,5 +360,6 @@ Seed3で動作を確認した後、Daisy固有部分とSTM32共通部分を分�
 - [Befaco OUT 1U組立資料](https://befaco.org/docs/Out/1U_Out_Assembly_Manual.pdf)
 - [Doepfer A-100ケース寸法](https://doepfer.de/a100_cases_e.htm)
 - `DESIGN-v3.md`
+- [XIAO RP2040とSeed3のLive Ruby Bridge実装契約](../superpowers/specs/2026-08-15-xiao-seed3-live-ruby-bridge.md)
 - `docs/dip-module-architecture.md`
 - `docs/modules/basic-oscillator-v3-carrier.md`
