@@ -21,7 +21,7 @@ SOURCE_HISTORY_TEST_SOURCES := source_history_test.cpp \
 	../src/runtime/source_history.cpp
 MRUBYC_RUNTIME_POLICY_TEST_SOURCES := mrubyc_runtime_policy_test.cpp
 GRAPH_IR_TEST_SOURCES := graph_ir_test.cpp ../src/graph/graph_ir.cpp \
-	../src/storage/crc32.cpp
+	../src/checksum/crc32.cpp
 
 .PHONY: test graph_ir_test clean
 
@@ -48,4 +48,5 @@ test:
 clean:
 	rm -f $(SPSC_TEST_BINARY) $(DSP_TEST_BINARY) \
 		$(CONTROL_TRANSACTION_TEST_BINARY) $(SOURCE_HISTORY_TEST_BINARY) \
-		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
+		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY) \
+		$(GRAPH_IR_TEST_BINARY)

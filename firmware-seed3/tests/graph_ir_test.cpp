@@ -1,5 +1,5 @@
+#include "checksum/crc32.h"
 #include "graph/graph_ir.h"
-#include "storage/crc32.h"
 #include "test_support.h"
 
 #include <cmath>
@@ -48,7 +48,7 @@ void write_u32(std::vector<std::uint8_t>& bytes,
 }
 
 void refresh_crc(std::vector<std::uint8_t>& bytes) {
-  const std::uint32_t crc = partch::storage::crc32(
+  const std::uint32_t crc = partch::checksum::crc32_iso_hdlc(
       bytes.data() + kHeaderBytes, bytes.size() - kHeaderBytes);
   write_u32(bytes, 24, crc);
 }
@@ -79,6 +79,15 @@ bool validates_the_basic_saw_fixture() {
   CHECK_EQ(validated.definition.bindings[1].source_kind,
            BindingSourceKind::MidiNote);
   CHECK_EQ(validated.definition.bindings[1].flags, 0u);
+
+  constexpr std::size_t binding_start = kHeaderBytes + 3 * kNodeBytes +
+                                        2 * kEdgeBytes +
+                                        5 * kParameterBytes;
+  for (std::size_t binding = 0; binding < 2; ++binding) {
+    for (std::size_t reserved = 16; reserved < kBindingBytes; ++reserved) {
+      CHECK_EQ(bytes[binding_start + binding * kBindingBytes + reserved], 0u);
+    }
+  }
   return true;
 }
 
@@ -91,6 +100,21 @@ bool rejects_short_headers_and_oversized_payloads() {
   write_u32(oversized, 20, partch::graph::kMaxGraphBytes);
   decoded = partch::graph::decode_graph(oversized.data(), oversized.size());
   CHECK_EQ(decoded.status, GraphDecodeStatus::PayloadTooLarge);
+  return true;
+}
+
+bool rejects_payload_size_mismatches() {
+  const std::vector<std::uint8_t> bytes = load_fixture();
+
+  std::vector<std::uint8_t> longer = bytes;
+  longer.push_back(0);
+  auto decoded = partch::graph::decode_graph(longer.data(), longer.size());
+  CHECK_EQ(decoded.status, GraphDecodeStatus::SizeMismatch);
+
+  std::vector<std::uint8_t> shorter = bytes;
+  shorter.pop_back();
+  decoded = partch::graph::decode_graph(shorter.data(), shorter.size());
+  CHECK_EQ(decoded.status, GraphDecodeStatus::SizeMismatch);
   return true;
 }
 
@@ -216,6 +240,7 @@ int main() {
       {"validates_the_basic_saw_fixture", validates_the_basic_saw_fixture},
       {"rejects_short_headers_and_oversized_payloads",
        rejects_short_headers_and_oversized_payloads},
+      {"rejects_payload_size_mismatches", rejects_payload_size_mismatches},
       {"rejects_crc_mismatches_and_record_boundary_cuts",
        rejects_crc_mismatches_and_record_boundary_cuts},
       {"rejects_unknown_node_types_and_duplicate_ids",

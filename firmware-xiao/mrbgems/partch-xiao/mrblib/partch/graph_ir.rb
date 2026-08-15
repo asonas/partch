@@ -52,7 +52,7 @@ module Partch
       binding_records = graph.bindings.map do |binding|
         [binding.source_kind, binding.source_index, binding.target_node,
          binding.target_parameter, binding.min, binding.max, binding.curve,
-         binding.flags, 0].pack("CCvveeCCV")
+         binding.flags].pack("CCvveeCCx4")
       end.join
 
       payload = node_records + edge_records + parameter_records + binding_records

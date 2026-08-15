@@ -10,6 +10,7 @@ constexpr std::size_t kGraphHeaderBytes = 32;
 constexpr std::size_t kNodeRecordBytes = 16;
 constexpr std::size_t kEdgeRecordBytes = 8;
 constexpr std::size_t kParameterRecordBytes = 12;
+// Binding bytes 16 through 19 are reserved so the record is exactly 20 bytes.
 constexpr std::size_t kBindingRecordBytes = 20;
 constexpr std::size_t kMaxGraphBytes = 32 * 1024;
 constexpr std::size_t kMaxNodes = 32;

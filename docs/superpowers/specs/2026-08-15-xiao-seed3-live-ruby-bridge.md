@@ -85,6 +85,8 @@ XIAOはRubyの定義からGraph IRを生成し、Seed3はGraph IRを検証して
 `offline_safe` bitが立ったポットバインディングだけがXIAO不在時にSeed3内で直接適用できる。
 MIDI bindingはXIAO不在時のSeed3内直接適用を許可しない。
 
+Binding recordは20 bytesとし、`curve u8`と`flags u8`に続くbytes 16〜19の4 bytesをreservedとする。
+
 Graph IRの詳細なバイナリレコード、ノードとポートの列挙、パラメーターの符号化は、後続Taskでこの責務境界と上限値に従って固定する。
 
 ## UARTフレーム

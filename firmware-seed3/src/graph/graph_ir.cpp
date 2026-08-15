@@ -1,6 +1,6 @@
 #include "graph/graph_ir.h"
 
-#include "storage/crc32.h"
+#include "checksum/crc32.h"
 
 #include <cmath>
 #include <cstring>
@@ -267,7 +267,8 @@ GraphDecodeResult decode_graph(const std::uint8_t* bytes, std::size_t size) {
   }
 
   const std::uint8_t* payload = bytes + kGraphHeaderBytes;
-  if (storage::crc32(payload, view.payload_size) != view.payload_crc32) {
+  if (checksum::crc32_iso_hdlc(payload, view.payload_size) !=
+      view.payload_crc32) {
     result.status = GraphDecodeStatus::CrcMismatch;
     return result;
   }
