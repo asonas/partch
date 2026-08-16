@@ -21,6 +21,13 @@ graph.install! # Seed3 の保存完了 ACK を待つ
 Seed3 が接続されていなくても REPL は起動し、`Partch.connected?` は `false` のままです。
 
 `ruby/boot.rb` を起動時スクリプトとして読み込むと、非ブロッキングのリンクポーリング用 Task を作成します。
+XIAO用R2P2ビルドでは、`PartchXiao` native moduleの存在を条件に同じ`Partch.boot!`を標準起動処理から自動実行します。
+
+native transportはUARTの4096バイトringを完全frame化してからRubyへ返します。
+固定キューはhigh priority 2 frame、normal 2 frame、POT 4 frame（最大payload 520 bytes、1 frame 540 bytes）で、ACK・ERROR・HELLO_ACK・Graph frameをPOTより先に返します。
+POTはsource indexごとに最新値へcoalesceし、満杯時は最古のPOTを破棄します。
+CRC不一致・header/length不正・不完全frameはRubyへ渡しません。
+このキューの固定領域は約5 KiBで、POT drop・CRC reject・coalesce counterを`PartchXiao.frame_dropped`、`PartchXiao.frame_crc_rejected`、`PartchXiao.frame_coalesced`から確認できます。
 
 ## ビルドと書き込み
 

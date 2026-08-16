@@ -69,8 +69,8 @@ run = "mise exec ruby@4.0.6 -- env PICO_SDK_PATH={{config_root}}/lib/picoruby/mr
 [tasks."xiao:flash"]
 description = "Flash the latest XIAO RP2040 UF2 with picotool"
 depends = ["xiao:build"]
-run = "find lib/picoruby/build/r2p2/picoruby/xiao_rp2040/prod -maxdepth 1 -name '*.uf2' -print -quit | while IFS= read -r xiao_uf2; do test -n \"$xiao_uf2\" && picotool load -f \"$xiao_uf2\"; done"
+run = "set -eu; xiao_uf2_dir=lib/picoruby/build/r2p2/picoruby/xiao_rp2040/prod; set -- \"$xiao_uf2_dir\"/*.uf2; if [ \"$#\" -ne 1 ] || [ ! -f \"$1\" ]; then echo \"expected exactly one XIAO UF2 in $xiao_uf2_dir\" >&2; exit 1; fi; picotool load -f \"$1\""
 
 [tasks."xiao:test"]
 description = "Run the XIAO Graph, Link, and public API host tests"
-run = "mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib -e 'Dir[\"firmware-xiao/mrbgems/partch-xiao/test/*_test.rb\", \"firmware-xiao/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"
+run = "make -C firmware-xiao/mrbgems/partch-xiao/test test && mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib -e 'Dir[\"firmware-xiao/mrbgems/partch-xiao/test/*_test.rb\", \"firmware-xiao/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"

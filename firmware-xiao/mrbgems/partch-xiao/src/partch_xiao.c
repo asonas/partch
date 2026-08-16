@@ -12,6 +12,8 @@ static uint8_t tx_buffer[PARTCH_XIAO_TX_BUFFER_BYTES];
 static volatile uint16_t tx_head;
 static volatile uint16_t tx_tail;
 static volatile uint32_t tx_dropped;
+static PartchFrameQueue rx_frames;
+static uint8_t rx_chunk[256];
 static bool uart_initialized;
 
 static uint16_t
@@ -42,8 +44,22 @@ partch_xiao_uart_init(uint32_t baudrate)
   UART_set_baudrate(0, baudrate);
   UART_set_format(0, 8, 1, PARITY_NONE);
   UART_set_flow_control(0, false, false);
+  partch_frame_queue_init(&rx_frames);
   uart_initialized = true;
   return true;
+}
+
+static void
+drain_rx_frames(void)
+{
+  size_t count;
+
+  if (!uart_initialized) return;
+  while (UART_bytes_available(0) > 0) {
+    count = UART_read(0, rx_chunk, sizeof(rx_chunk));
+    if (count == 0) break;
+    partch_frame_queue_feed(&rx_frames, rx_chunk, count);
+  }
 }
 
 size_t
@@ -51,7 +67,8 @@ partch_xiao_uart_read(uint8_t* output, size_t capacity)
 {
   if (!uart_initialized || output == NULL || capacity == 0) return 0;
 
-  return UART_read(0, output, capacity);
+  drain_rx_frames();
+  return partch_frame_queue_pop(&rx_frames, output, capacity);
 }
 
 size_t
@@ -78,7 +95,10 @@ partch_xiao_uart_write(const uint8_t* input, size_t size)
 void
 partch_xiao_uart_poll(void)
 {
-  if (uart_initialized) drain_tx();
+  if (uart_initialized) {
+    drain_rx_frames();
+    drain_tx();
+  }
 }
 
 bool
@@ -99,6 +119,24 @@ partch_xiao_uart_tx_dropped(void)
   return tx_dropped;
 }
 
+uint32_t
+partch_xiao_uart_frame_dropped(void)
+{
+  return partch_frame_queue_dropped(&rx_frames);
+}
+
+uint32_t
+partch_xiao_uart_frame_crc_rejected(void)
+{
+  return rx_frames.crc_rejected;
+}
+
+uint32_t
+partch_xiao_uart_frame_coalesced(void)
+{
+  return rx_frames.pot_coalesced;
+}
+
 static mrb_value
 mrb_partch_xiao_open(mrb_state* mrb, mrb_value self)
 {
@@ -114,7 +152,7 @@ static mrb_value
 mrb_partch_xiao_read_nonblock(mrb_state* mrb, mrb_value self)
 {
   mrb_int requested = 1024;
-  uint8_t buffer[1024];
+  uint8_t buffer[PARTCH_FRAME_MAX_BYTES];
   mrb_get_args(mrb, "|i", &requested);
   if (requested <= 0) return mrb_nil_value();
   if (requested > (mrb_int)sizeof(buffer)) requested = sizeof(buffer);
@@ -158,6 +196,24 @@ mrb_partch_xiao_tx_dropped(mrb_state* mrb, mrb_value self)
   return mrb_fixnum_value((mrb_int)partch_xiao_uart_tx_dropped());
 }
 
+static mrb_value
+mrb_partch_xiao_frame_dropped(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_dropped());
+}
+
+static mrb_value
+mrb_partch_xiao_frame_crc_rejected(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_crc_rejected());
+}
+
+static mrb_value
+mrb_partch_xiao_frame_coalesced(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_coalesced());
+}
+
 void
 mrb_partch_xiao_gem_init(mrb_state* mrb)
 {
@@ -176,6 +232,12 @@ mrb_partch_xiao_gem_init(mrb_state* mrb)
                                 mrb_partch_xiao_rx_dropped, MRB_ARGS_NONE());
   mrb_define_module_function_id(mrb, module, MRB_SYM(tx_dropped),
                                 mrb_partch_xiao_tx_dropped, MRB_ARGS_NONE());
+  mrb_define_module_function_id(mrb, module, MRB_SYM(frame_dropped),
+                                mrb_partch_xiao_frame_dropped, MRB_ARGS_NONE());
+  mrb_define_module_function_id(mrb, module, MRB_SYM(frame_crc_rejected),
+                                mrb_partch_xiao_frame_crc_rejected, MRB_ARGS_NONE());
+  mrb_define_module_function_id(mrb, module, MRB_SYM(frame_coalesced),
+                                mrb_partch_xiao_frame_coalesced, MRB_ARGS_NONE());
 }
 
 void

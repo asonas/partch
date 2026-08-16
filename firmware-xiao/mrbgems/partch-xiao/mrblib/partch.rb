@@ -48,6 +48,32 @@ module Partch
       false
     end
 
+    def boot!
+      return true if @booted
+
+      return false unless start!
+
+      @booted = true
+      if defined?(Task)
+        @poll_task = Task.new(name: "partch-seed3-link") do
+          while true
+            begin
+              Partch.poll
+            rescue StandardError
+              # Keep the REPL task alive; the next poll retries HELLO after a
+              # link error and the error remains available through last_error.
+            end
+            sleep_ms(1)
+          end
+        end
+      end
+      true
+    rescue StandardError => error
+      @booted = false
+      @last_error = error
+      false
+    end
+
     def poll
       Link.poll
     rescue StandardError => error
@@ -107,5 +133,7 @@ module Partch
     end
   end
 
+  @booted = false
+  @poll_task = nil
   configure(nil)
 end

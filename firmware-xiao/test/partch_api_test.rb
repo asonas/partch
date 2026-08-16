@@ -76,6 +76,17 @@ class PartchApiTest < Minitest::Test
     assert_equal false, Partch.status.fetch(:connected)
   end
 
+  def test_xiao_boot_wrapper_is_connected_to_the_r2p2_startup_hook
+    wrapper = File.read(File.expand_path("../ruby/boot.rb", __dir__))
+    startup = File.read(File.expand_path(
+      "../../lib/picoruby/mrbgems/picoruby-r2p2/mrblib/main_task.rb", __dir__
+    ))
+
+    assert_match(/require ["']partch["']\s+Partch\.boot!/, wrapper)
+    assert_match(/defined\?\(PartchXiao\).*require ["']partch["'].*Partch\.boot!/m,
+                 startup)
+  end
+
   def test_callbacks_receive_seed3_pot_and_midi_events
     pot_event = nil
     midi_event = nil
