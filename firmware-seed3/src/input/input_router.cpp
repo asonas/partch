@@ -17,7 +17,12 @@ InputRouter::InputRouter(PotInput& pots, MidiInput& midi, Sinks sinks,
 void InputRouter::set_connected(bool connected) {
   if (connected_ == connected) return;
   connected_ = connected;
-  if (connected_) pots_.snapshot();
+  if (!connected_) {
+    pending_read_ = 0;
+    pending_count_ = 0;
+    return;
+  }
+  pots_.snapshot();
 }
 
 void InputRouter::set_bindings(const graph::BindingDefinition* bindings,
@@ -28,6 +33,60 @@ void InputRouter::set_bindings(const graph::BindingDefinition* bindings,
   for (std::size_t index = 0; index < binding_count_; ++index) {
     bindings_[index] = bindings[index];
   }
+}
+
+bool InputRouter::enqueue_pot(const link::PotEventPayload& event) {
+  if (pending_count_ >= pending_.size()) return false;
+  const std::size_t slot =
+      (pending_read_ + pending_count_) % pending_.size();
+  pending_[slot] = {PendingKind::Pot, event, {}, {}};
+  ++pending_count_;
+  return true;
+}
+
+bool InputRouter::enqueue_note(const link::NoteEventPayload& event) {
+  if (pending_count_ >= pending_.size()) return false;
+  const std::size_t slot =
+      (pending_read_ + pending_count_) % pending_.size();
+  pending_[slot] = {PendingKind::Note, {}, event, {}};
+  ++pending_count_;
+  return true;
+}
+
+bool InputRouter::enqueue_midi(const link::MidiEventPayload& event) {
+  if (pending_count_ >= pending_.size()) return false;
+  const std::size_t slot =
+      (pending_read_ + pending_count_) % pending_.size();
+  pending_[slot] = {PendingKind::Midi, {}, {}, event};
+  ++pending_count_;
+  return true;
+}
+
+std::size_t InputRouter::drain() {
+  std::size_t sent = 0;
+  while (pending_count_ != 0) {
+    const PendingEvent event = pending_[pending_read_];
+    bool accepted = false;
+    switch (event.kind) {
+      case PendingKind::Pot:
+        accepted = sinks_.send_pot != nullptr &&
+                   sinks_.send_pot(context_, event.pot);
+        break;
+      case PendingKind::Note:
+        accepted = sinks_.send_note != nullptr &&
+                   sinks_.send_note(context_, event.note);
+        break;
+      case PendingKind::Midi:
+        accepted = sinks_.send_midi != nullptr &&
+                   sinks_.send_midi(context_, event.midi);
+        break;
+    }
+    if (!accepted) break;
+    pending_read_ = (pending_read_ + 1) % pending_.size();
+    --pending_count_;
+    ++sent;
+  }
+  return sent;
 }
 
 void InputRouter::pot_callback(void* context,
@@ -62,16 +121,16 @@ bool InputRouter::apply_offline_pot(const link::PotEventPayload& event) {
 
 bool InputRouter::handle_pot(const link::PotEventPayload& event) {
   if (!connected_) return apply_offline_pot(event);
-  return sinks_.send_pot != nullptr && sinks_.send_pot(context_, event);
+  return enqueue_pot(event);
 }
 
 bool InputRouter::handle_midi(const MidiEvent& event) {
   if (!connected_) return false;
   if (event.kind == MidiEventKind::NoteOn ||
       event.kind == MidiEventKind::NoteOff) {
-    return sinks_.send_note != nullptr && sinks_.send_note(context_, event.note);
+    return enqueue_note(event.note);
   }
-  return sinks_.send_midi != nullptr && sinks_.send_midi(context_, event.raw);
+  return enqueue_midi(event.raw);
 }
 
 }  // namespace partch::input

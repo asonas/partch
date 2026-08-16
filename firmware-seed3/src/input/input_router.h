@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 namespace partch::input {
 
@@ -26,6 +27,7 @@ class InputRouter {
   };
 
   static constexpr std::size_t kMaxBindings = graph::kMaxBindings;
+  static constexpr std::size_t kMaxPendingEvents = 32;
 
   InputRouter(PotInput& pots, MidiInput& midi);
   InputRouter(PotInput& pots, MidiInput& midi, Sinks sinks,
@@ -44,6 +46,9 @@ class InputRouter {
 
   void set_bindings(const graph::BindingDefinition* bindings,
                     std::size_t count);
+  // Attempts queued control-plane events in FIFO order. A failed send leaves
+  // the head event queued so an ACK-busy link can retry on the next poll.
+  std::size_t drain();
   bool handle_pot(const link::PotEventPayload& event);
   bool handle_midi(const MidiEvent& event);
 
@@ -51,6 +56,17 @@ class InputRouter {
   static void pot_callback(void* context, const link::PotEventPayload& event);
   static void midi_callback(void* context, const MidiEvent& event);
   bool apply_offline_pot(const link::PotEventPayload& event);
+  bool enqueue_pot(const link::PotEventPayload& event);
+  bool enqueue_note(const link::NoteEventPayload& event);
+  bool enqueue_midi(const link::MidiEventPayload& event);
+
+  enum class PendingKind : std::uint8_t { Pot, Note, Midi };
+  struct PendingEvent {
+    PendingKind kind = PendingKind::Pot;
+    link::PotEventPayload pot{};
+    link::NoteEventPayload note{};
+    link::MidiEventPayload midi{};
+  };
 
   PotInput& pots_;
   MidiInput& midi_;
@@ -59,6 +75,9 @@ class InputRouter {
   bool connected_ = false;
   std::array<graph::BindingDefinition, kMaxBindings> bindings_{};
   std::size_t binding_count_ = 0;
+  std::array<PendingEvent, kMaxPendingEvents> pending_{};
+  std::size_t pending_read_ = 0;
+  std::size_t pending_count_ = 0;
 };
 
 }  // namespace partch::input

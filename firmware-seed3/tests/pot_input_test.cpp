@@ -70,6 +70,7 @@ bool limits_scan_rate_to_one_kilohertz_and_keeps_snapshot_values() {
 }
 
 struct RouterSink {
+  bool allow_send = true;
   std::size_t pot_count = 0;
   std::size_t note_count = 0;
   std::size_t midi_count = 0;
@@ -82,6 +83,7 @@ struct RouterSink {
 
 bool send_pot(void* context, const partch::link::PotEventPayload& value) {
   auto& sink = *static_cast<RouterSink*>(context);
+  if (!sink.allow_send) return false;
   ++sink.pot_count;
   sink.last_pot = value;
   return true;
@@ -89,6 +91,7 @@ bool send_pot(void* context, const partch::link::PotEventPayload& value) {
 
 bool send_note(void* context, const partch::link::NoteEventPayload& value) {
   auto& sink = *static_cast<RouterSink*>(context);
+  if (!sink.allow_send) return false;
   ++sink.note_count;
   sink.last_note = value;
   return true;
@@ -96,6 +99,7 @@ bool send_note(void* context, const partch::link::NoteEventPayload& value) {
 
 bool send_midi(void* context, const partch::link::MidiEventPayload& value) {
   auto& sink = *static_cast<RouterSink*>(context);
+  if (!sink.allow_send) return false;
   ++sink.midi_count;
   sink.last_midi = value;
   return true;
@@ -141,18 +145,43 @@ bool routes_connected_inputs_and_only_offline_safe_pots_locally() {
   CHECK_EQ(sink.midi_count, 0u);
 
   router.set_connected(true);
-  CHECK_EQ(sink.pot_count, 4u);
+  CHECK_EQ(sink.pot_count, 0u);
   CHECK_EQ(sink.local_count, 1u);
+  CHECK_EQ(router.drain(), 4u);
+  CHECK_EQ(sink.pot_count, 4u);
   router.handle_pot({0, 40000, 3});
-  CHECK_EQ(sink.pot_count, 5u);
   router.handle_midi({partch::input::MidiEventKind::NoteOff,
                       {0x80, 60, 0, 3, 4},
                       {0, 60, 0, false}});
-  CHECK_EQ(sink.note_count, 1u);
+  CHECK_EQ(sink.note_count, 0u);
   router.handle_midi({partch::input::MidiEventKind::ControlChange,
                       {0xb0, 7, 99, 3, 5},
                       {}});
+  CHECK_EQ(sink.pot_count, 4u);
+  CHECK_EQ(sink.note_count, 0u);
+  CHECK_EQ(sink.midi_count, 0u);
+  CHECK_EQ(router.drain(), 3u);
+  CHECK_EQ(sink.pot_count, 5u);
+  CHECK_EQ(sink.note_count, 1u);
   CHECK_EQ(sink.midi_count, 1u);
+
+  sink.allow_send = false;
+  router.handle_pot({0, 45000, 6});
+  CHECK_EQ(router.drain(), 0u);
+  CHECK_EQ(sink.pot_count, 5u);
+  sink.allow_send = true;
+  CHECK_EQ(router.drain(), 1u);
+  CHECK_EQ(sink.pot_count, 6u);
+
+  router.handle_pot({0, 47000, 7});
+  router.handle_midi({partch::input::MidiEventKind::NoteOn,
+                      {0x90, 64, 100, 3, 8},
+                      {0, 64, 100, true}});
+  router.set_connected(false);
+  router.set_connected(true);
+  CHECK_EQ(router.drain(), 4u);
+  CHECK_EQ(sink.pot_count, 10u);
+  CHECK_EQ(sink.note_count, 1u);
   return true;
 }
 

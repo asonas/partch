@@ -108,7 +108,7 @@ bool apply_offline_parameter(
 }
 
 void write_status_led(void* context, bool value) {
-  static_cast<DaisySeed*>(context)->SetLed(value);
+  static_cast<daisy::GPIO*>(context)->Write(value);
 }
 
 struct InputGraphContext {
@@ -174,6 +174,9 @@ void CopySramText() {
 int main() {
   hardware.Configure();
   hardware.Init();
+  daisy::GPIO status_led;
+  status_led.Init(daisy::seed::D0, daisy::GPIO::Mode::OUTPUT);
+  status_led.Write(false);
   ruby_runtime.initialize();
   ruby_runtime.discard();
   hardware.SetAudioSampleRate(daisy::SaiHandle::Config::SampleRate::SAI_48KHZ);
