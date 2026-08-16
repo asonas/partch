@@ -24,10 +24,10 @@ Seed3 が接続されていなくても REPL は起動し、`Partch.connected?` 
 XIAO用R2P2ビルドでは、`PartchXiao` native moduleの存在を条件に同じ`Partch.boot!`を標準起動処理から自動実行します。
 
 native transportはUARTの4096バイトringを完全frame化してからRubyへ返します。
-固定キューはhigh priority 2 frame、normal 2 frame、POT 4 frame（最大payload 520 bytes、1 frame 540 bytes）で、ACK・ERROR・HELLO_ACK・Graph frameをPOTより先に返します。
+固定キューはcontrol 2 frame、Graph/high 2 frame、normal 2 frame、POT 4 frame（最大payload 520 bytes、1 frame 540 bytes）で、ACK・ERROR・HELLO_ACK・Graph frameをPOTより先に返します。
 POTはsource indexごとに最新値へcoalesceし、満杯時は最古のPOTを破棄します。
 CRC不一致・header/length不正・不完全frameはRubyへ渡しません。
-このキューの固定領域は約5 KiBで、POT drop・CRC reject・coalesce counterを`PartchXiao.frame_dropped`、`PartchXiao.frame_crc_rejected`、`PartchXiao.frame_coalesced`から確認できます。
+このキューの固定領域は約6 KiBで、POT drop・CRC reject・coalesce counterを`PartchXiao.frame_dropped`、`PartchXiao.frame_crc_rejected`、`PartchXiao.frame_coalesced`から確認できます。
 
 ## ビルドと書き込み
 
