@@ -334,6 +334,7 @@ int main() {
   // memory-mapped window. Keep boot read-only; indirect QSPI writes belong to
   // the later install/maintenance lifecycle and are intentionally not wired
   // into this task.
+  CopySramText();
   QspiBackendContext qspi_backend_context{&hardware};
   const partch::platform::QspiBackend qspi_backend{
       &qspi_backend_context, kQspiCapacityBytes, read_mapped_qspi,
@@ -371,7 +372,6 @@ int main() {
                       DspParameter::OutputEnabled,
                       1.0f});
 
-  CopySramText();
   hardware.StartAudio(AudioCallback);
 
 #if defined(PARTCH_SEED3_SELF_TEST)
