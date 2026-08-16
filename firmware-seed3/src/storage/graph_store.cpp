@@ -226,11 +226,16 @@ PARTCH_SRAM_TEXT GraphStoreStatus GraphStore::install(
     return inspect_status;
   }
 
+  const graph::GraphDecodeResult decoded =
+      graph::decode_graph(graph_bytes, size);
+  if (inspect_status == GraphStoreStatus::Ok &&
+      !newer_generation(decoded.view.generation, current.generation)) {
+    return GraphStoreStatus::InvalidGraph;
+  }
+
   const std::size_t target_index =
       inspect_status == GraphStoreStatus::Ok ? 1 - current.slot_index : 0;
   const std::uint32_t target_offset = kSlotOffsets[target_index];
-  const graph::GraphDecodeResult decoded =
-      graph::decode_graph(graph_bytes, size);
   const GraphSlotHeader prepared_header{
       decoded.view.generation,
       static_cast<std::uint32_t>(size),
