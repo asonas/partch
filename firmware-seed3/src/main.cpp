@@ -367,10 +367,6 @@ int main() {
   status_indicator.set_state(graph_boot_state, daisy::System::GetNow());
   displayed_status = status_indicator.state();
 
-  command_queue.push({DspCommandType::SetParameter,
-                      DspState::kOscillatorNodeId,
-                      DspParameter::OutputEnabled,
-                      active_graph_available ? 1.0f : 0.0f});
 
   hardware.StartAudio(AudioCallback);
 
