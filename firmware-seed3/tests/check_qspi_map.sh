@@ -55,8 +55,8 @@ function report_section(message, name, start, end) {
 
 BEGIN {
   qspi_origin = hex_value("0x90040000")
-  reserved_start = hex_value("0x907e0000")
-  reserved_end = hex_value("0x90800000")
+  reserved_start = hex_value("0x907a0000")
+  reserved_end = hex_value("0x907c0000")
   in_memory_map = 0
   text_seen = 0
   section_violation = 0
