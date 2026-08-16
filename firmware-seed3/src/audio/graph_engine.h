@@ -80,7 +80,11 @@ class GraphEngine {
 
   bool prepare(const graph::GraphDefinition& definition,
                GraphWorkspace& workspace);
-  PARTCH_SRAM_TEXT bool process(float** output, std::size_t frames);
+  PARTCH_SRAM_TEXT bool process(
+      float** output, std::size_t frames,
+      const GraphParameterUpdate* boundary_updates = nullptr,
+      std::size_t boundary_update_count = 0,
+      std::size_t* rejected_boundary_update_count = nullptr);
 
   PARTCH_SRAM_TEXT bool enqueue_parameter(
       const GraphParameterUpdate& update);

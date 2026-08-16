@@ -2,7 +2,7 @@
 
 ## 結果
 
-Task 4 scoped re-reviewのCritical/Importantを反映した。
+Task 4 final reviewまでのCritical/Importantを反映した。
 Task 2→4だけのclean index snapshotでhost tests、Seed3 firmware build、
 QSPI map check、audio callback call graph checkまで成功した。
 
@@ -23,8 +23,12 @@ QSPI map check、audio callback call graph checkまで成功した。
   できない。
 - LinkSessionのcontrol/main contextはparameter/binding SPSC queueのproducer、
   audio callbackはconsumerである。legacy `DspCommand`はcallback内から同じ
-  producer queueへ再投入せず、`apply_parameter_from_callback`でactive planへ
-  直接適用し、queueのsingle-producer境界を維持する。
+  producer queueへ再投入せず、固定長boundary update配列へ変換する。
+  GraphEngineはblock-boundary swapの直後、通常queue drainの前にこの配列を
+  新active planへ適用するため、同時swapでlegacy更新が旧graphに残らない。
+- parameter/binding queueの非finite入力またはcapacity超過は
+  `rejected_parameter_updates` metricへ記録する。LinkAudioBridge callbackがvoidで
+  LinkSessionから受理済みになっても、音声更新の消失はmetricで観測できる。
 - GraphReady、Param、Note、Pot、MIDI callbackを`LinkAudioBridge`へ登録した。
   GraphReadyは検証済み`GraphView`をworkspaceへprepareし、Paramはparameter
   queue、Potはbinding queue、Noteとraw MIDI Note On/OffはMIDI note bindingの
@@ -50,22 +54,34 @@ QSPI map check、audio callback call graph checkまで成功した。
   node処理、workspace swapを`.sram_text`へ配置した。
 - callback内のDaisySP `Oscillator::Process`、`Adsr::*`、`tanf`、`memset`への
   到達を除去した。block末尾のzero fillはvolatile store loopで保持する。
+- `make verify-task4`をfirmware Makefileへ追加し、clean firmware linkの成功後に
+  QSPI map checkとaudio callback SRAM relocation checkを必ず連続実行する。
 - `check_audio_callback_sram.sh`は`main.o`、`dsp_engine.o`、`graph_engine.o`の
   `.sram_text` relocationを走査し、直接callまたはdata参照がinternal RAM外へ
   出た場合に失敗する。clean ELFではrequired closureが
-  `0x24000000`（clock）から`0x24000b00`（GraphEngine::process）に配置され、
+  `0x24000000`（clock）から`0x24000b48`（GraphEngine::process）に配置され、
   checkはPASSした。
+
+## Graph IR契約
+
+- SRAM-safe one-pole lowpassにresonance処理はないため、実装を拡張せず拒否契約を
+  選択した。Task 2 `validate_graph`からlowpass parameter 2の受理を除き、Task 4
+  `GraphEngine::prepare`とともに`UnknownParameter`で拒否する。
+- Graph IR wire format、parameter record layout、`basic_saw` fixtureは変更して
+  いない。専用GraphView回帰テストでvalidator側の拒否を確認した。
 
 ## テスト結果
 
 - 対象host tests: GraphEngine 14件、ParameterSmoother 3件、
-  LinkAudioBridge integration 1件、DspState 9件、すべてPASS。
-- clean index snapshot `make -C firmware-seed3/tests ... test`: 73件PASS。
-- clean index snapshot `make -C firmware-seed3 -j4`: PASS。
-- clean index snapshot QSPI map check: `map check: PASS`。
-- clean index snapshot callback relocation check: `audio SRAM check: PASS`。
-- clean firmware memory result: SRAM 50,904 bytes、RAM_D2_DMA 16 KiB、
-  QSPIFLASH 190,920 bytes。
+  LinkAudioBridge 2件、DspState 10件、Graph IR 9件、すべてPASS。
+- 同時swap回帰は修正前に新active graphが無音となるRED、overflow回帰はmetricが
+  0のRED、resonance契約回帰はvalidatorが`Ok`を返すREDをそれぞれ確認した。
+- clean index snapshot `make -C firmware-seed3/tests ... test`: 76件PASS。
+- clean index snapshot `make -C firmware-seed3 -j4 verify-task4`: PASS。
+  同target内のQSPI map checkは`map check: PASS`、callback relocation checkは
+  `audio SRAM check: PASS`。
+- clean firmware memory result: SRAM 51,888 bytes、RAM_D2_DMA 16 KiB、
+  QSPIFLASH 191,160 bytes。
 - shared dirty treeではTask 7側のchecksum/storage両`crc32.cpp`が同じ
   `build/crc32.o`を生成するためlink失敗した。Task 4のmain、GraphEngine、
   DspEngine、LinkAudioBridgeのARM compileは成功した。
@@ -75,7 +91,8 @@ QSPI map check、audio callback call graph checkまで成功した。
 - 実機でのUSART3 link、48 kHz/32-frame callback overrun、音声品質は未測定。
 - SRAM-safe oscillator/linear ADSR/one-pole lowpassは現行host波形・graph testを
   通過したが、DaisySP実装との差を含む音響評価は未実施。
-- lowpass resonanceは未実装であり、prepare時に受理せず拒否する。
+- lowpass resonanceは未実装であり、Graph IR validationとruntime prepareの
+  両方で受理せず拒否する。
 - Task 5 hardware input（ADC POT、TRS MIDI RX、LED、offline routing）は未実装。
 
 ## dirty変更の除外
@@ -83,4 +100,5 @@ QSPI map check、audio callback call graph checkまで成功した。
 既存のbytecode/protocol/storage、QSPI、USB、Ruby runtime、docs、submodule、
 build artifacts、source history削除、Task 7のmain/firmware Makefile/tests Makefile、
 `platform/sram_text.h`を変更対象またはstage対象に含めていない。
-mainと2つのMakefileはHEADからTask 4 hunkだけを再構成したblobをstageした。
+今回の2つのMakefileはHEADからTask 4 hunkだけを再構成したblobをstageし、
+作業treeの既存Task 7 hunkは変更していない。

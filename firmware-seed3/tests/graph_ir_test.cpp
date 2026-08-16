@@ -201,6 +201,49 @@ bool rejects_non_finite_and_out_of_range_parameters() {
   return true;
 }
 
+bool rejects_lowpass_resonance_consistently_with_runtime() {
+  std::vector<std::uint8_t> nodes(2 * kNodeBytes);
+  std::vector<std::uint8_t> edges(kEdgeBytes);
+  std::vector<std::uint8_t> parameters(2 * kParameterBytes);
+
+  write_u16(nodes, 0, 1);
+  nodes[2] = static_cast<std::uint8_t>(NodeType::Lowpass);
+  write_u16(nodes, 4, 0);
+  write_u16(nodes, 6, 2);
+  write_u16(nodes, 8, 0);
+  write_u16(nodes, 10, 1);
+
+  write_u16(nodes, kNodeBytes, 2);
+  nodes[kNodeBytes + 2] =
+      static_cast<std::uint8_t>(NodeType::StereoOutput);
+  write_u16(nodes, kNodeBytes + 4, 2);
+  write_u16(nodes, kNodeBytes + 8, 1);
+
+  write_u16(edges, 0, 1);
+  edges[2] = 0;
+  write_u16(edges, 3, 2);
+  edges[5] = 0;
+
+  write_u16(parameters, 0, 1);
+  write_u16(parameters, 2, 1);
+  write_u32(parameters, 4, 0x447a0000u);  // 1000.0f
+  write_u16(parameters, kParameterBytes, 1);
+  write_u16(parameters, kParameterBytes + 2, 2);
+  write_u32(parameters, kParameterBytes + 4, 0x3f000000u);  // 0.5f
+
+  partch::graph::GraphView view;
+  view.node_count = 2;
+  view.edge_count = 1;
+  view.parameter_count = 2;
+  view.node_records = nodes.data();
+  view.edge_records = edges.data();
+  view.parameter_records = parameters.data();
+
+  const auto validated = partch::graph::validate_graph(view);
+  CHECK_EQ(validated.status, GraphValidationStatus::UnknownParameter);
+  return true;
+}
+
 bool rejects_count_limits_and_invalid_offline_bindings() {
   std::vector<std::uint8_t> too_many_nodes = load_fixture();
   write_u16(too_many_nodes, 12, partch::graph::kMaxNodes + 1);
@@ -249,6 +292,8 @@ int main() {
        rejects_missing_nodes_invalid_ports_and_cycles},
       {"rejects_non_finite_and_out_of_range_parameters",
        rejects_non_finite_and_out_of_range_parameters},
+      {"rejects_lowpass_resonance_consistently_with_runtime",
+       rejects_lowpass_resonance_consistently_with_runtime},
       {"rejects_count_limits_and_invalid_offline_bindings",
        rejects_count_limits_and_invalid_offline_bindings},
   };

@@ -5,10 +5,11 @@
 #include "graph_engine.h"
 #include "sram_text.h"
 
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <atomic>
 
 enum class Waveform : uint8_t { Sine = 0, Saw = 1, Square = 2, Triangle = 3 };
 
@@ -29,7 +30,7 @@ class DspEngine {
   DspEngine(SpscCommandQueue<kCommandQueueCapacity>& command_queue,
             float sample_rate);
 
-  PARTCH_SRAM_TEXT void drain_commands();
+  PARTCH_SRAM_TEXT std::size_t drain_commands();
   PARTCH_SRAM_TEXT void process(float** output, std::size_t frames);
 
   bool prepare_graph(const partch::graph::GraphDefinition& definition);
@@ -64,6 +65,8 @@ class DspEngine {
   partch::audio::GraphWorkspace graph_workspace_a_;
   partch::audio::GraphWorkspace graph_workspace_b_;
   partch::audio::GraphEngine graph_engine_;
+  std::array<partch::audio::GraphParameterUpdate, kCommandQueueCapacity>
+      boundary_updates_{};
   uint32_t rejected_command_count_ = 0;
   std::atomic<uint32_t> completed_block_count_{0};
 };

@@ -30,6 +30,13 @@ include $(SYSTEM_FILES_DIR)/Makefile
 
 $(BUILD_DIR)/$(TARGET).elf: $(MRUBYC_LIB)
 
+.PHONY: verify-task4
+verify-task4: $(BUILD_DIR)/$(TARGET).elf
+	sh tests/check_qspi_map.sh $(BUILD_DIR)/$(TARGET).map
+	sh tests/check_audio_callback_sram.sh \
+		$(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/main.o \
+		$(BUILD_DIR)/dsp_engine.o $(BUILD_DIR)/graph_engine.o
+
 # The pinned libDaisy core recipe prefixes the DFU VID with an extra comma.
 # Keep the dependency untouched and provide the correct Seed3 flash command.
 program-dfu:

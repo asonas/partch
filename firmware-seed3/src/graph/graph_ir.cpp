@@ -150,9 +150,6 @@ GraphValidationStatus validate_parameter(NodeType type,
       if (parameter_id == 1) {
         known = true;
         in_range = value >= 20.0f && value <= 20000.0f;
-      } else if (parameter_id == 2) {
-        known = true;
-        in_range = value >= 0.0f && value <= 1.0f;
       }
       break;
     case NodeType::Gain:

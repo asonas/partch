@@ -195,11 +195,48 @@ bool production_callbacks_reach_the_audio_runtime_queues() {
   return true;
 }
 
+bool records_parameter_and_binding_queue_overflow() {
+  SpscCommandQueue<DspEngine::kCommandQueueCapacity> commands;
+  DspEngine dsp(commands, 48000.0f);
+  LinkAudioBridge bridge(dsp);
+
+  const partch::link::ParamSetPayload parameter{1, 2, 440.0f, 0};
+  for (std::size_t index = 0;
+       index < partch::audio::GraphEngine::kParameterQueueCapacity + 1;
+       ++index) {
+    LinkAudioBridge::param(&bridge, parameter);
+  }
+
+  const partch::link::PotEventPayload pot{0, 32768, 0};
+  for (std::size_t index = 0;
+       index < partch::audio::GraphEngine::kBindingInputQueueCapacity + 1;
+       ++index) {
+    LinkAudioBridge::pot(&bridge, pot);
+  }
+
+  CHECK_EQ(dsp.graph_metrics().rejected_parameter_updates, 2u);
+  return true;
+}
+
 }  // namespace
 
 int main() {
-  const bool passed = production_callbacks_reach_the_audio_runtime_queues();
-  std::printf("%s production callbacks reach audio runtime queues\n",
-              passed ? "PASS" : "FAIL");
-  return passed ? 0 : 1;
+  struct TestCase {
+    const char* name;
+    bool (*run)();
+  };
+  const TestCase tests[] = {
+      {"production callbacks reach audio runtime queues",
+       production_callbacks_reach_the_audio_runtime_queues},
+      {"records parameter and binding queue overflow",
+       records_parameter_and_binding_queue_overflow},
+  };
+
+  int failures = 0;
+  for (const TestCase& test : tests) {
+    const bool passed = test.run();
+    std::printf("%s %s\n", passed ? "PASS" : "FAIL", test.name);
+    if (!passed) ++failures;
+  }
+  return failures == 0 ? 0 : 1;
 }

@@ -70,7 +70,8 @@ DspEngine::DspEngine(
   graph_engine_.prepare(legacy_graph_definition(), graph_workspace_a_);
 }
 
-PARTCH_SRAM_TEXT void DspEngine::drain_commands() {
+PARTCH_SRAM_TEXT std::size_t DspEngine::drain_commands() {
+  std::size_t update_count = 0;
   while (const auto command = command_queue_.pop()) {
     if (!state_.apply(*command)) {
       ++rejected_command_count_;
@@ -89,15 +90,18 @@ PARTCH_SRAM_TEXT void DspEngine::drain_commands() {
         update = {2, 1, state_.output_enabled ? 0.2f : 0.0f, 0};
         break;
     }
-    if (!graph_engine_.apply_parameter_from_callback(update)) {
-      ++rejected_command_count_;
-    }
+    boundary_updates_[update_count++] = update;
   }
+  return update_count;
 }
 
 PARTCH_SRAM_TEXT void DspEngine::process(float** output, std::size_t frames) {
-  drain_commands();
-  graph_engine_.process(output, frames);
+  const std::size_t update_count = drain_commands();
+  std::size_t rejected_update_count = 0;
+  graph_engine_.process(output, frames, boundary_updates_.data(), update_count,
+                        &rejected_update_count);
+  rejected_command_count_ +=
+      static_cast<std::uint32_t>(rejected_update_count);
   completed_block_count_.fetch_add(1, std::memory_order_release);
 }
 

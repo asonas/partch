@@ -428,22 +428,34 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
 
 PARTCH_SRAM_TEXT bool GraphEngine::enqueue_parameter(
     const GraphParameterUpdate& update) {
-  if (!std::isfinite(update.target)) return false;
+  if (!std::isfinite(update.target)) {
+    rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+    return false;
+  }
   const std::size_t head = parameter_head_.load(std::memory_order_relaxed);
   const std::size_t tail = parameter_tail_.load(std::memory_order_acquire);
-  if (head - tail >= kParameterQueueCapacity) return false;
+  if (head - tail >= kParameterQueueCapacity) {
+    rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+    return false;
+  }
   parameter_queue_[head % kParameterQueueCapacity] = update;
   parameter_head_.store(head + 1, std::memory_order_release);
   return true;
 }
 
 bool GraphEngine::enqueue_binding_input(const GraphBindingInput& input) {
-  if (!std::isfinite(input.value)) return false;
+  if (!std::isfinite(input.value)) {
+    rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+    return false;
+  }
   const std::size_t head =
       binding_input_head_.load(std::memory_order_relaxed);
   const std::size_t tail =
       binding_input_tail_.load(std::memory_order_acquire);
-  if (head - tail >= kBindingInputQueueCapacity) return false;
+  if (head - tail >= kBindingInputQueueCapacity) {
+    rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+    return false;
+  }
   binding_input_queue_[head % kBindingInputQueueCapacity] = input;
   binding_input_head_.store(head + 1, std::memory_order_release);
   return true;
@@ -660,8 +672,11 @@ PARTCH_SRAM_TEXT float GraphEngine::process_plan_sample(GraphPlan& plan,
   return plan.nodes[plan.output_node].buffer[frame];
 }
 
-PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
-                                            std::size_t frames) {
+PARTCH_SRAM_TEXT bool GraphEngine::process(
+    float** output, std::size_t frames,
+    const GraphParameterUpdate* boundary_updates,
+    std::size_t boundary_update_count,
+    std::size_t* rejected_boundary_update_count) {
   const std::uint32_t started =
       callback_clock_ == nullptr ? 0 : callback_clock_(callback_clock_context_);
   if (output == nullptr || output[0] == nullptr || output[1] == nullptr) {
@@ -701,9 +716,24 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
   }
 
   GraphWorkspace* active = active_.load(std::memory_order_acquire);
+  std::size_t rejected_boundary_updates = 0;
   if (active != nullptr && active->plan.valid) {
+    for (std::size_t index = 0; index < boundary_update_count; ++index) {
+      if (!apply_parameter_update(active->plan, boundary_updates[index])) {
+        ++rejected_boundary_updates;
+        rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
     drain_binding_inputs(active->plan);
     drain_parameter_updates(active->plan);
+  } else if (boundary_update_count != 0) {
+    rejected_boundary_updates = boundary_update_count;
+    rejected_parameter_updates_.fetch_add(
+        static_cast<std::uint32_t>(boundary_update_count),
+        std::memory_order_relaxed);
+  }
+  if (rejected_boundary_update_count != nullptr) {
+    *rejected_boundary_update_count = rejected_boundary_updates;
   }
   const std::size_t process_frames = std::min(frames, kGraphBlockSize);
   for (std::size_t frame = 0; frame < process_frames; ++frame) {

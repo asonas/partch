@@ -14,6 +14,27 @@ DspCommand set_parameter(DspParameter parameter, float value) {
           parameter, value};
 }
 
+partch::graph::GraphDefinition replacement_graph() {
+  using partch::graph::GraphDefinition;
+  using partch::graph::NodeType;
+
+  GraphDefinition graph;
+  graph.generation = 2;
+  graph.node_count = 3;
+  graph.edge_count = 2;
+  graph.parameter_count = 4;
+  graph.nodes[0] = {1, NodeType::Oscillator, 0, 0, 3, 0, 1};
+  graph.nodes[1] = {2, NodeType::Gain, 0, 3, 1, 1, 1};
+  graph.nodes[2] = {3, NodeType::StereoOutput, 0, 0, 0, 2, 0};
+  graph.edges[0] = {1, 0, 2, 0};
+  graph.edges[1] = {2, 0, 3, 0};
+  graph.parameters[0] = {1, 1, 0.0f, 0, 0};
+  graph.parameters[1] = {1, 2, 440.0f, 0, 0};
+  graph.parameters[2] = {1, 3, 1.0f, 0, 0};
+  graph.parameters[3] = {2, 1, 0.0f, 0, 0};
+  return graph;
+}
+
 std::uint32_t advance_fake_clock(void* context) {
   auto& next_tick = *static_cast<std::uint32_t*>(context);
   const std::uint32_t current_tick = next_tick;
@@ -152,6 +173,28 @@ bool applies_batch_at_one_audio_block_boundary() {
   return true;
 }
 
+bool applies_command_to_graph_swapped_at_same_boundary() {
+  SpscCommandQueue<DspEngine::kCommandQueueCapacity> queue;
+  DspEngine engine(queue, 48000.0f);
+  float left[partch::audio::GraphEngine::kBlockSize]{};
+  float right[partch::audio::GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+
+  CHECK(engine.prepare_graph(replacement_graph()));
+  CHECK(queue.push(set_parameter(DspParameter::OutputEnabled, 1.0f)));
+  engine.process(output, partch::audio::GraphEngine::kBlockSize);
+  engine.process(output, partch::audio::GraphEngine::kBlockSize);
+
+  bool has_signal = false;
+  for (const float sample : left) {
+    has_signal = has_signal || std::fabs(sample) > 0.00001f;
+  }
+  CHECK(has_signal);
+  CHECK_EQ(engine.graph_metrics().active_generation, 2u);
+  CHECK_EQ(engine.rejected_command_count(), 0u);
+  return true;
+}
+
 bool exposes_audio_callback_timing_metrics() {
   SpscCommandQueue<DspEngine::kCommandQueueCapacity> queue;
   DspEngine engine(queue, 48000.0f);
@@ -191,6 +234,8 @@ int main() {
        rejects_invalid_values_without_mutating_state},
       {"applies_batch_at_one_audio_block_boundary",
        applies_batch_at_one_audio_block_boundary},
+      {"applies_command_to_graph_swapped_at_same_boundary",
+       applies_command_to_graph_swapped_at_same_boundary},
       {"exposes_audio_callback_timing_metrics",
        exposes_audio_callback_timing_metrics},
   };

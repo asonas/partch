@@ -44,8 +44,13 @@ LINK_SESSION_TEST_SOURCES := link_session_test.cpp ../src/link/link_frame.cpp \
 	../src/link/link_session.cpp ../src/graph/graph_ir.cpp \
 	../src/checksum/crc32.cpp
 
-.PHONY: test graph_ir_test graph_engine_test parameter_smoother_test \
+.PHONY: test dsp_state_test graph_ir_test graph_engine_test parameter_smoother_test \
 	link_audio_bridge_test link_frame_test link_session_test clean
+
+dsp_state_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(DSP_CXXFLAGS) $(DSP_TEST_SOURCES) -o $(DSP_TEST_BINARY)
+	$(DSP_TEST_BINARY)
 
 graph_engine_test:
 	mkdir -p $(BUILD_DIR)
