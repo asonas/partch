@@ -1,8 +1,8 @@
 #include "storage/graph_store.h"
 
+#include "checksum/crc32.h"
 #include "graph/graph_ir.h"
 #include "platform/sram_text.h"
-#include "storage/crc32.h"
 
 #include <algorithm>
 #include <array>
@@ -122,7 +122,8 @@ PARTCH_SRAM_TEXT SlotCheck inspect_slot(
   if (!device.read(payload_offset, graph_buffer.data(), header.graph_length)) {
     return SlotCheck::StorageError;
   }
-  if (crc32(graph_buffer.data(), header.graph_length) != header.graph_crc32) {
+  if (checksum::crc32_iso_hdlc(graph_buffer.data(), header.graph_length) !=
+      header.graph_crc32) {
     return SlotCheck::Invalid;
   }
 
@@ -236,10 +237,12 @@ PARTCH_SRAM_TEXT GraphStoreStatus GraphStore::install(
   const std::size_t target_index =
       inspect_status == GraphStoreStatus::Ok ? 1 - current.slot_index : 0;
   const std::uint32_t target_offset = kSlotOffsets[target_index];
+  const std::uint32_t graph_crc32 =
+      checksum::crc32_iso_hdlc(graph_bytes, size);
   const GraphSlotHeader prepared_header{
       decoded.view.generation,
       static_cast<std::uint32_t>(size),
-      crc32(graph_bytes, size),
+      graph_crc32,
       kGraphReservedValue,
       GraphSlotState::Prepared};
 
@@ -254,7 +257,6 @@ PARTCH_SRAM_TEXT GraphStoreStatus GraphStore::install(
     return GraphStoreStatus::StorageError;
   }
 
-  Crc32 readback_crc;
   std::array<std::uint8_t, kVerifyChunkBytes> readback{};
   for (std::size_t offset = 0; offset < size;) {
     const std::size_t chunk =
@@ -266,11 +268,7 @@ PARTCH_SRAM_TEXT GraphStoreStatus GraphStore::install(
     if (!bytes_equal(readback.data(), graph_bytes + offset, chunk)) {
       return GraphStoreStatus::VerificationError;
     }
-    readback_crc.update(readback.data(), chunk);
     offset += chunk;
-  }
-  if (readback_crc.finish() != prepared_header.graph_crc32) {
-    return GraphStoreStatus::VerificationError;
   }
 
   std::array<std::uint8_t, sizeof(std::uint32_t)> committed_state{};
@@ -319,7 +317,8 @@ PARTCH_SRAM_TEXT GraphStoreStatus GraphStore::load(
                     metadata.graph_length)) {
     return GraphStoreStatus::StorageError;
   }
-  if (crc32(destination, metadata.graph_length) != metadata.graph_crc32) {
+  if (checksum::crc32_iso_hdlc(destination, metadata.graph_length) !=
+      metadata.graph_crc32) {
     return GraphStoreStatus::VerificationError;
   }
   const graph::GraphDecodeResult decoded =

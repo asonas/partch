@@ -1,5 +1,5 @@
 #include "storage/graph_store.h"
-#include "storage/crc32.h"
+#include "checksum/crc32.h"
 #include "graph/graph_ir.h"
 #include "test_support.h"
 
@@ -92,15 +92,16 @@ std::vector<std::uint8_t> make_graph(std::uint32_t generation) {
   put_f32(graph.data() + offset + 4, 0.0f);
 
   put_u32(graph.data() + 24,
-          partch::storage::crc32(graph.data() + kGraphHeaderBytes,
-                                  payload_size));
+          partch::checksum::crc32_iso_hdlc(
+              graph.data() + kGraphHeaderBytes, payload_size));
   return graph;
 }
 
 void refresh_graph_payload_crc(std::vector<std::uint8_t>& graph) {
   put_u32(graph.data() + 24,
-          partch::storage::crc32(graph.data() + kGraphHeaderBytes,
-                                 graph.size() - kGraphHeaderBytes));
+          partch::checksum::crc32_iso_hdlc(
+              graph.data() + kGraphHeaderBytes,
+              graph.size() - kGraphHeaderBytes));
 }
 
 std::vector<std::uint8_t> make_invalid_binding_graph(
@@ -218,7 +219,8 @@ bool write_slot(FakeDevice& device, std::size_t slot_index,
   put_u16(header.data() + 6, partch::storage::kGraphHeaderBytes);
   put_u32(header.data() + 8, generation);
   put_u32(header.data() + 12, graph.size());
-  put_u32(header.data() + 16, partch::storage::crc32(graph.data(), graph.size()));
+  put_u32(header.data() + 16,
+          partch::checksum::crc32_iso_hdlc(graph.data(), graph.size()));
   put_u32(header.data() + 20, partch::storage::kGraphReservedValue);
   put_u32(header.data() + 24, static_cast<std::uint32_t>(state));
   std::copy(header.begin(), header.end(), device.bytes.begin() + offset);
