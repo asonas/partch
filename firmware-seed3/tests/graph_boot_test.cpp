@@ -1,6 +1,6 @@
 #include "storage/graph_boot.h"
 #include "storage/graph_store.h"
-#include "storage/crc32.h"
+#include "checksum/crc32.h"
 #include "test_support.h"
 
 #include <algorithm>
@@ -74,8 +74,9 @@ std::vector<std::uint8_t> make_graph(std::uint32_t generation,
     put_f32(graph.data() + offset + 4, parameters[index].second);
     offset += 12;
   }
-  put_u32(graph.data() + 24, partch::storage::crc32(graph.data() + header_bytes,
-                                                     payload_size));
+  put_u32(graph.data() + 24,
+          partch::checksum::crc32_iso_hdlc(graph.data() + header_bytes,
+                                            payload_size));
   return graph;
 }
 
@@ -240,7 +241,8 @@ bool rejects_graph_ir_decode_failure() {
   put_u16(header.data() + 6, partch::storage::kGraphHeaderBytes);
   put_u32(header.data() + 8, 1);
   put_u32(header.data() + 12, invalid.size());
-  put_u32(header.data() + 16, partch::storage::crc32(invalid.data(), invalid.size()));
+  put_u32(header.data() + 16,
+          partch::checksum::crc32_iso_hdlc(invalid.data(), invalid.size()));
   put_u32(header.data() + 20, partch::storage::kGraphReservedValue);
   put_u32(header.data() + 24,
           static_cast<std::uint32_t>(partch::storage::GraphSlotState::Committed));
