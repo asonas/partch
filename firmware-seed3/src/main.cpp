@@ -127,6 +127,7 @@ struct QspiBackendContext {
 struct GraphBootContext {
   DspEngine* dsp = nullptr;
   partch::input::InputRouter* router = nullptr;
+  bool* active_graph_available = nullptr;
 };
 
 PARTCH_SRAM_TEXT bool read_mapped_qspi(void* context, std::uint32_t offset,
@@ -146,29 +147,15 @@ PARTCH_SRAM_TEXT bool read_mapped_qspi(void* context, std::uint32_t offset,
   return true;
 }
 
-PARTCH_SRAM_TEXT bool write_mapped_qspi(void* context, std::uint32_t offset,
-                                       const std::uint8_t* source,
-                                       std::size_t size) {
-  auto& backend = *static_cast<QspiBackendContext*>(context);
-  if (backend.hardware == nullptr || source == nullptr || size == 0 ||
-      size > UINT32_MAX) {
-    return false;
-  }
-  return backend.hardware->qspi.Write(
-             offset, static_cast<std::uint32_t>(size),
-             const_cast<std::uint8_t*>(source)) == daisy::QSPIHandle::OK;
+PARTCH_SRAM_TEXT bool qspi_write_unavailable(void*, std::uint32_t,
+                                             const std::uint8_t*,
+                                             std::size_t) {
+  return false;
 }
 
-PARTCH_SRAM_TEXT bool erase_mapped_qspi(void* context, std::uint32_t offset,
-                                       std::size_t size) {
-  auto& backend = *static_cast<QspiBackendContext*>(context);
-  if (backend.hardware == nullptr || size == 0 || size > UINT32_MAX ||
-      static_cast<std::uint64_t>(offset) + size > UINT32_MAX) {
-    return false;
-  }
-  return backend.hardware->qspi.Erase(
-             offset, offset + static_cast<std::uint32_t>(size)) ==
-         daisy::QSPIHandle::OK;
+PARTCH_SRAM_TEXT bool qspi_erase_unavailable(void*, std::uint32_t,
+                                             std::size_t) {
+  return false;
 }
 
 bool prepare_boot_graph(void* context,
@@ -181,6 +168,9 @@ bool prepare_boot_graph(void* context,
   if (boot_context.router != nullptr) {
     boot_context.router->set_bindings(definition.bindings.data(),
                                       definition.binding_count);
+  }
+  if (boot_context.active_graph_available != nullptr) {
+    *boot_context.active_graph_available = true;
   }
   return true;
 }
@@ -203,6 +193,7 @@ partch::status::StatusState status_for_graph_boot(
 struct InputGraphContext {
   partch::audio::LinkAudioBridge* audio = nullptr;
   partch::input::InputRouter* router = nullptr;
+  bool* active_graph_available = nullptr;
 };
 
 bool graph_ready_with_input_bindings(
@@ -218,6 +209,9 @@ bool graph_ready_with_input_bindings(
   }
   graph_context.router->set_bindings(validated.definition.bindings.data(),
                                      validated.definition.binding_count);
+  if (graph_context.active_graph_available != nullptr) {
+    *graph_context.active_graph_available = true;
+  }
   return true;
 }
 
@@ -303,6 +297,7 @@ int main() {
                              daisy::System::GetNow());
   partch::status::StatusState displayed_status = status_indicator.state();
 
+  bool active_graph_available = false;
   InputLinkContext input_link_context{nullptr, &dsp_engine, 0};
   partch::input::PotInput pot_input;
   partch::input::MidiInput midi_input;
@@ -311,7 +306,8 @@ int main() {
       apply_offline_parameter};
   partch::input::InputRouter input_router(pot_input, midi_input, input_sinks,
                                           &input_link_context);
-  InputGraphContext input_graph_context{&link_audio_bridge, &input_router};
+  InputGraphContext input_graph_context{&link_audio_bridge, &input_router,
+                                        &active_graph_available};
 
   daisy::UartHandler xiao_uart;
   daisy::UartHandler::Config xiao_uart_config;
@@ -341,10 +337,11 @@ int main() {
   QspiBackendContext qspi_backend_context{&hardware};
   const partch::platform::QspiBackend qspi_backend{
       &qspi_backend_context, kQspiCapacityBytes, read_mapped_qspi,
-      write_mapped_qspi, erase_mapped_qspi};
+      qspi_write_unavailable, qspi_erase_unavailable};
   partch::platform::QspiBytecodeDevice qspi_device(qspi_backend);
   partch::storage::GraphStore graph_store(qspi_device);
-  GraphBootContext graph_boot_context{&dsp_engine, &input_router};
+  GraphBootContext graph_boot_context{&dsp_engine, &input_router,
+                                     &active_graph_available};
   partch::storage::GraphBoot graph_boot(graph_store, prepare_boot_graph,
                                         &graph_boot_context);
   static std::array<std::uint8_t, partch::storage::kMaxStoredGraphBytes>
@@ -426,13 +423,8 @@ int main() {
     input_router.poll_pots(pot_values.data(), now_ms);
     input_router.drain();
     partch::status::StatusState next_status = xiao_link.state();
-    const auto graph_metrics = dsp_engine.graph_metrics();
-    const bool current_graph_active =
-        xiao_link.active_generation() != 0 &&
-        graph_metrics.active_generation != 0 &&
-        graph_metrics.active_generation == xiao_link.active_generation();
     if (next_status == partch::status::StatusState::RunningXiaoOffline &&
-        !graph_boot_has_valid_graph && !current_graph_active) {
+        !active_graph_available) {
       next_status = graph_boot_state;
     }
     if (next_status != displayed_status) {
