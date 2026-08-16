@@ -11,6 +11,9 @@
 #include "input/input_router.h"
 #include "input/midi_input.h"
 #include "input/pot_input.h"
+#include "platform/qspi_bytecode_device.h"
+#include "storage/graph_boot.h"
+#include "storage/graph_store.h"
 #include "runtime/control_transaction.h"
 #include "runtime/mrubyc_runtime.h"
 #include "status/status_indicator.h"
@@ -20,10 +23,13 @@
 #include <cstdint>
 #include <cstring>
 
+#include "platform/qspi_bytecode_device.cpp"
 #include "input/pot_input.cpp"
 #include "input/midi_input.cpp"
 #include "input/input_router.cpp"
 #include "status/status_indicator.cpp"
+#include "storage/graph_boot.cpp"
+#include "storage/graph_store.cpp"
 
 using daisy::AudioHandle;
 using daisy::DaisySeed;
@@ -36,6 +42,8 @@ extern std::uint8_t _esram_text[];
 
 namespace {
 constexpr std::uint32_t kXiaoLinkBaud = 1000000u;
+constexpr std::uint32_t kQspiMemoryMappedBase = 0x90000000u;
+constexpr std::size_t kQspiCapacityBytes = 8 * 1024 * 1024;
 
 DaisySeed hardware;
 SpscCommandQueue<DspEngine::kCommandQueueCapacity> command_queue;
@@ -109,6 +117,57 @@ bool apply_offline_parameter(
 
 void write_status_led(void* context, bool value) {
   static_cast<daisy::GPIO*>(context)->Write(value);
+}
+
+struct QspiBackendContext {
+  DaisySeed* hardware = nullptr;
+};
+
+struct GraphBootContext {
+  DspEngine* dsp = nullptr;
+  partch::input::InputRouter* router = nullptr;
+};
+
+PARTCH_SRAM_TEXT bool read_mapped_qspi(void* context, std::uint32_t offset,
+                                       std::uint8_t* destination,
+                                       std::size_t size) {
+  auto& backend = *static_cast<QspiBackendContext*>(context);
+  if (backend.hardware == nullptr || destination == nullptr || size == 0 ||
+      offset >= kQspiCapacityBytes || size > kQspiCapacityBytes - offset) {
+    return false;
+  }
+
+  const volatile std::uint8_t* source = reinterpret_cast<
+      const volatile std::uint8_t*>(kQspiMemoryMappedBase + offset);
+  for (std::size_t index = 0; index < size; ++index) {
+    destination[index] = source[index];
+  }
+  return true;
+}
+
+PARTCH_SRAM_TEXT bool qspi_write_unavailable(void*, std::uint32_t,
+                                             const std::uint8_t*,
+                                             std::size_t) {
+  return false;
+}
+
+PARTCH_SRAM_TEXT bool qspi_erase_unavailable(void*, std::uint32_t,
+                                             std::size_t) {
+  return false;
+}
+
+bool prepare_boot_graph(void* context,
+                        const partch::graph::GraphDefinition& definition) {
+  auto& boot_context = *static_cast<GraphBootContext*>(context);
+  if (boot_context.dsp == nullptr ||
+      !boot_context.dsp->prepare_graph(definition)) {
+    return false;
+  }
+  if (boot_context.router != nullptr) {
+    boot_context.router->set_bindings(definition.bindings.data(),
+                                      definition.binding_count);
+  }
+  return true;
 }
 
 struct InputGraphContext {
@@ -245,9 +304,42 @@ int main() {
       partch::audio::LinkAudioBridge::note, &link_audio_bridge,
       partch::audio::LinkAudioBridge::pot, &link_audio_bridge,
       partch::audio::LinkAudioBridge::midi, &link_audio_bridge);
-  const auto graph_metrics = dsp_engine.graph_metrics();
-  xiao_link.set_graph_metadata(graph_metrics.active_generation,
-                               graph_metrics.active_crc32, 0, 0);
+  // BOOT_QSPI leaves the application executing from the Daisy bootloader's
+  // memory-mapped window. Keep boot read-only; indirect QSPI writes belong to
+  // the later install/maintenance lifecycle and are intentionally not wired
+  // into this task.
+  QspiBackendContext qspi_backend_context{&hardware};
+  const partch::platform::QspiBackend qspi_backend{
+      &qspi_backend_context, kQspiCapacityBytes, read_mapped_qspi,
+      qspi_write_unavailable, qspi_erase_unavailable};
+  partch::platform::QspiBytecodeDevice qspi_device(qspi_backend);
+  partch::storage::GraphStore graph_store(qspi_device);
+  GraphBootContext graph_boot_context{&dsp_engine, &input_router};
+  partch::storage::GraphBoot graph_boot(graph_store, prepare_boot_graph,
+                                        &graph_boot_context);
+  static std::array<std::uint8_t, partch::storage::kMaxStoredGraphBytes>
+      current_graph{};
+  static std::array<std::uint8_t, partch::storage::kMaxStoredGraphBytes>
+      previous_graph{};
+  partch::storage::GraphBootMetadata graph_boot_metadata{};
+  const partch::storage::GraphBootStatus graph_boot_status =
+      graph_boot.load(current_graph.data(), current_graph.size(),
+                      previous_graph.data(), previous_graph.size(),
+                      &graph_boot_metadata);
+  const bool graph_boot_has_valid_graph =
+      graph_boot_status == partch::storage::GraphBootStatus::Loaded;
+  const bool graph_boot_storage_error =
+      graph_boot_status == partch::storage::GraphBootStatus::StorageError;
+  const std::uint32_t graph_generation =
+      graph_boot_has_valid_graph ? graph_boot_metadata.generation : 0;
+  const std::uint32_t graph_crc32 =
+      graph_boot_has_valid_graph ? graph_boot_metadata.graph_crc32 : 0;
+  xiao_link.set_graph_metadata(graph_generation, graph_crc32,
+                               graph_generation, graph_crc32);
+  status_indicator.set_graph_result(graph_boot_has_valid_graph,
+                                    graph_boot_storage_error,
+                                    daisy::System::GetNow());
+  displayed_status = status_indicator.state();
 
   command_queue.push({DspCommandType::SetParameter,
                       DspState::kOscillatorNodeId,
@@ -306,9 +398,12 @@ int main() {
     input_router.poll_pots(pot_values.data(), now_ms);
     input_router.drain();
     partch::status::StatusState next_status = xiao_link.state();
-    if (next_status == partch::status::StatusState::RunningXiaoOffline &&
-        dsp_engine.graph_metrics().active_generation == 0) {
-      next_status = partch::status::StatusState::NoValidGraph;
+    if (next_status == partch::status::StatusState::RunningXiaoOffline) {
+      if (graph_boot_storage_error) {
+        next_status = partch::status::StatusState::StorageError;
+      } else if (!graph_boot_has_valid_graph) {
+        next_status = partch::status::StatusState::NoValidGraph;
+      }
     }
     if (next_status != displayed_status) {
       status_indicator.set_state(next_status, now_ms);
