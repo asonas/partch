@@ -47,6 +47,17 @@ Seed3はSDRAM上でバイトコードをmruby/c VMへロードし、検証済み
 `SourceHistory`とPicoRuby mruby VMポートは方針変更で不要になる。
 削除は代替経路のテストが通るTask内で行い、先に消さない。
 
+## 後続XIAO/Seed3 Graph IRのparameter契約
+
+後続のXIAO/Seed3分離実装で受理するparameter IDは、oscillatorの
+`waveform=1`、`frequency_hz=2`、`level=3`、`gate=4`、ADSRの
+`attack=1`、`decay=2`、`sustain=3`、`release=4`、`gate=5`、lowpassの
+`cutoff_hz=1`、gainの`level=1`に限定する。
+mixerとstereo outputはparameterを持たない。
+lowpass resonanceは現行のSRAM-safe runtimeでは未実装であり、Ruby DSL、
+Graph IR validator、GraphEngineの全境界で未対応parameterとして拒否する。
+この判断ではGraph IRのwire formatと既存IDを変更しない。
+
 ---
 
 ## File Map

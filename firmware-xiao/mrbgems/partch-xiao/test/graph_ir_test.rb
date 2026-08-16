@@ -35,7 +35,7 @@ class GraphIrTest < Minitest::Test
       mix = mixer(osc)
       envelope = adsr(mix, attack: 0.01, decay: 0.1, sustain: 0.7,
                       release: 0.3)
-      filter = lowpass(envelope, cutoff_hz: 2_000.0, resonance: 0.2)
+      filter = lowpass(envelope, cutoff_hz: 2_000.0)
       amp = gain(filter, level: 0.4)
       output(amp)
 
@@ -131,6 +131,19 @@ class GraphIrTest < Minitest::Test
       end
       assert_match(/finite/, error.message)
     end
+  end
+
+  def test_rejects_lowpass_resonance_before_encoding
+    graph = Partch.graph do
+      osc = oscillator(:sine, frequency_hz: 440.0)
+      filter = lowpass(osc, cutoff_hz: 2_000.0, resonance: 0.2)
+      output(filter)
+    end
+
+    error = assert_raises(Partch::GraphValidationError) do
+      graph.to_graph_ir
+    end
+    assert_match(/lowpass resonance is not supported/, error.message)
   end
 
   def test_rejects_offline_safe_for_non_continuous_or_midi_sources

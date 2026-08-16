@@ -87,6 +87,21 @@ MIDI bindingはXIAO不在時のSeed3内直接適用を許可しない。
 
 Binding recordは20 bytesとし、`curve u8`と`flags u8`に続くbytes 16〜19の4 bytesをreservedとする。
 
+現行実装が受理するparameter IDは次の範囲に限定する。
+
+| Node | 実装済みparameter |
+| --- | --- |
+| `oscillator` | `waveform=1`、`frequency_hz=2`、`level=3`、`gate=4` |
+| `adsr` | `attack=1`、`decay=2`、`sustain=3`、`release=4`、`gate=5` |
+| `lowpass` | `cutoff_hz=1` |
+| `gain` | `level=1` |
+| `mixer`、`stereo_output` | なし |
+
+`lowpass`のresonanceは現行のSRAM-safe runtimeでは未実装である。
+parameter ID `2`を予約済みparameterとして受理せず、Ruby DSLのvalidation、Seed3のGraph IR validator、GraphEngineはいずれも拒否する。
+Ruby DSLでresonanceを指定した場合はGraph IRをencodeせず、`GraphValidationError`を返す。
+この拒否契約はGraph IRのheader、record layout、既存parameter IDを変更しない。
+
 Graph IRの詳細なバイナリレコード、ノードとポートの列挙、パラメーターの符号化は、後続Taskでこの責務境界と上限値に従って固定する。
 
 ## UARTフレーム

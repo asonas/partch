@@ -67,8 +67,13 @@ QSPI map check、audio callback call graph checkまで成功した。
 - SRAM-safe one-pole lowpassにresonance処理はないため、実装を拡張せず拒否契約を
   選択した。Task 2 `validate_graph`からlowpass parameter 2の受理を除き、Task 4
   `GraphEngine::prepare`とともに`UnknownParameter`で拒否する。
+- XIAO Ruby DSLの実装済み`PARAMETER_IDS[:lowpass]`も`cutoff_hz=1`だけに限定した。
+  `lowpass(..., resonance: value)`はGraph IRをencodeせず、`validate!`から
+  `GraphValidationError`を返す。resonanceを省略したcutoff-only lowpassは維持する。
 - Graph IR wire format、parameter record layout、`basic_saw` fixtureは変更して
   いない。専用GraphView回帰テストでvalidator側の拒否を確認した。
+- 追跡済みspecとplanへ、全ノードの実装済みparameter IDとresonance拒否契約を
+  明記した。
 
 ## テスト結果
 
@@ -82,6 +87,10 @@ QSPI map check、audio callback call graph checkまで成功した。
   `audio SRAM check: PASS`。
 - clean firmware memory result: SRAM 51,888 bytes、RAM_D2_DMA 16 KiB、
   QSPIFLASH 191,160 bytes。
+- Ruby Graph IR resonance回帰は修正前に例外なしのREDを確認し、対象testは
+  13 runs、42 assertions、Ruby全testは25 runs、92 assertionsでPASSした。
+- Ruby契約修正後のC++対象testはGraphEngine 14件、Graph IR 9件PASS、
+  clean firmware host full testは76件PASSした。
 - shared dirty treeではTask 7側のchecksum/storage両`crc32.cpp`が同じ
   `build/crc32.o`を生成するためlink失敗した。Task 4のmain、GraphEngine、
   DspEngine、LinkAudioBridgeのARM compileは成功した。
@@ -97,8 +106,10 @@ QSPI map check、audio callback call graph checkまで成功した。
 
 ## dirty変更の除外
 
-既存のbytecode/protocol/storage、QSPI、USB、Ruby runtime、docs、submodule、
+既存のbytecode/protocol/storage、QSPI、USB、Ruby runtime、無関係docs、submodule、
 build artifacts、source history削除、Task 7のmain/firmware Makefile/tests Makefile、
 `platform/sram_text.h`を変更対象またはstage対象に含めていない。
 今回の2つのMakefileはHEADからTask 4 hunkだけを再構成したblobをstageし、
 作業treeの既存Task 7 hunkは変更していない。
+今回の追跡済みplanもHEADからGraph IR契約hunkだけを再構成し、既存dirtyを
+変更していない。既存untrackedの2026-08-15 planは変更・stageしていない。

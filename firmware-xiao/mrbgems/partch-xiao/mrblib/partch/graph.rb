@@ -30,7 +30,7 @@ module Partch
     PARAMETER_IDS = {
       oscillator: {waveform: 1, frequency_hz: 2, level: 3, gate: 4},
       adsr: {attack: 1, decay: 2, sustain: 3, release: 4, gate: 5},
-      lowpass: {cutoff_hz: 1, resonance: 2},
+      lowpass: {cutoff_hz: 1},
       gain: {level: 1}
     }.freeze
 
@@ -47,6 +47,7 @@ module Partch
       @edges = []
       @parameters = []
       @bindings = []
+      @unsupported_lowpass_resonance = false
     end
 
     def oscillator(waveform, frequency_hz:, level: 1.0, gate: 1.0)
@@ -82,11 +83,9 @@ module Partch
       node
     end
 
-    def lowpass(input, cutoff_hz:, resonance:)
-      node = add_node(:lowpass, [
-                        [:cutoff_hz, cutoff_hz],
-                        [:resonance, resonance]
-                      ])
+    def lowpass(input, cutoff_hz:, resonance: nil)
+      @unsupported_lowpass_resonance = true unless resonance.nil?
+      node = add_node(:lowpass, [[:cutoff_hz, cutoff_hz]])
       connect(input, node)
       node
     end
@@ -124,6 +123,10 @@ module Partch
 
     def validate!
       raise GraphValidationError, "graph is empty" if @nodes.empty?
+      if @unsupported_lowpass_resonance
+        raise GraphValidationError,
+              "lowpass resonance is not supported by the current Graph IR"
+      end
 
       validate_counts!
       validate_nodes!
@@ -243,7 +246,6 @@ module Partch
         return value.between?(0.0, 1.0) if id == 3 || id == 5
       when :lowpass
         return value.between?(20.0, 20_000.0) if id == 1
-        return value.between?(0.0, 1.0) if id == 2
       when :gain
         return value.between?(0.0, 1.0) if id == 1
       end
