@@ -209,7 +209,7 @@ int main() {
   const bool midi_uart_ready =
       midi_uart.Init(midi_uart_config) == daisy::UartHandler::Result::OK;
 
-  partch::status::StatusIndicator status_indicator(write_status_led, &hardware);
+  partch::status::StatusIndicator status_indicator(write_status_led, &status_led);
   status_indicator.set_state(partch::status::StatusState::Booting,
                              daisy::System::GetNow());
   partch::status::StatusState displayed_status = status_indicator.state();
@@ -301,9 +301,10 @@ int main() {
           hardware.adc.Get(static_cast<std::uint8_t>(index));
       pot_values[index] = static_cast<std::uint16_t>((adc_value + 8u) / 16u);
     }
-    input_router.poll_pots(pot_values.data(), now_ms);
     input_router.set_connected(
         xiao_link.state() == partch::link::LinkState::RunningConnected);
+    input_router.poll_pots(pot_values.data(), now_ms);
+    input_router.drain();
     partch::status::StatusState next_status = xiao_link.state();
     if (next_status == partch::status::StatusState::RunningXiaoOffline &&
         dsp_engine.graph_metrics().active_generation == 0) {
