@@ -682,6 +682,15 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(
   if (output == nullptr || output[0] == nullptr || output[1] == nullptr) {
     return false;
   }
+  if (boundary_update_count > 0 && boundary_updates == nullptr) {
+    rejected_parameter_updates_.fetch_add(
+        static_cast<std::uint32_t>(boundary_update_count),
+        std::memory_order_relaxed);
+    if (rejected_boundary_update_count != nullptr) {
+      *rejected_boundary_update_count = boundary_update_count;
+    }
+    return false;
+  }
 
   GraphWorkspace* next = nullptr;
   if (released_.load(std::memory_order_acquire) == nullptr) {

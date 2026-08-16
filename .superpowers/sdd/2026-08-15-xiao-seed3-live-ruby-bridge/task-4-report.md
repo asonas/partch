@@ -111,5 +111,18 @@ build artifacts、source history削除、Task 7のmain/firmware Makefile/tests M
 `platform/sram_text.h`を変更対象またはstage対象に含めていない。
 今回の2つのMakefileはHEADからTask 4 hunkだけを再構成したblobをstageし、
 作業treeの既存Task 7 hunkは変更していない。
-今回の追跡済みplanもHEADからGraph IR契約hunkだけを再構成し、既存dirtyを
-変更していない。既存untrackedの2026-08-15 planは変更・stageしていない。
+既存untrackedの2026-08-15 planはGraph IR契約の該当行だけを変更した。
+新規untracked fileはhunk単位で安全にstageできず、不完全なplanをcommitしないため、
+plan全体をstageせず、変更は作業treeに残した。
+
+## 最終追補
+
+- Graph IR parameter一覧のlowpass契約を`cutoff_hz=1`のみに修正し、
+  `resonance=2`は予約・拒否とTask 2 C++/Ruby/Task 4 runtimeの契約へ合わせた。
+- `GraphEngine::process`で`boundary_update_count > 0`かつ
+  `boundary_updates == nullptr`をcallback内で安全に拒否し、戻り値を`false`、
+  rejected countと`rejected_parameter_updates` metricを件数分にした。
+- `make -C firmware-seed3/tests graph_engine_test`で15件すべてPASSした。
+- `mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib
+  firmware-xiao/mrbgems/partch-xiao/test/graph_ir_test.rb`で13 runs、42 assertions、
+  failures 0、errors 0を確認した。

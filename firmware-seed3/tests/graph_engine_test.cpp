@@ -410,6 +410,22 @@ bool reports_fixed_capacity_metrics() {
   return true;
 }
 
+bool rejects_null_boundary_updates_without_crashing() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace workspace;
+  float left[GraphEngine::kBlockSize]{};
+  float right[GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+  std::size_t rejected = 0;
+
+  CHECK(engine.prepare(oscillator_graph(1, 0), workspace));
+  CHECK(!engine.process(output, GraphEngine::kBlockSize, nullptr, 1,
+                       &rejected));
+  CHECK_EQ(rejected, 1u);
+  CHECK_EQ(engine.rejected_parameter_update_count(), 1u);
+  return true;
+}
+
 bool does_not_allocate_inside_process() {
   GraphEngine engine(48000.0f);
   GraphWorkspace workspace;
@@ -458,6 +474,8 @@ int main() {
       {"processes_single_voice_through_adsr_mixer_lowpass_and_gain",
        processes_single_voice_through_adsr_mixer_lowpass_and_gain},
       {"reports_fixed_capacity_metrics", reports_fixed_capacity_metrics},
+      {"rejects_null_boundary_updates_without_crashing",
+       rejects_null_boundary_updates_without_crashing},
       {"does_not_allocate_inside_process", does_not_allocate_inside_process},
   };
 
