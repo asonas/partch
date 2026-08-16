@@ -7,13 +7,23 @@
 #include "link/link_frame.h"
 #include "link/link_protocol.h"
 #include "link/link_session.h"
+#include "graph/graph_ir.h"
+#include "input/input_router.h"
+#include "input/midi_input.h"
+#include "input/pot_input.h"
 #include "runtime/control_transaction.h"
 #include "runtime/mrubyc_runtime.h"
+#include "status/status_indicator.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+
+#include "input/pot_input.cpp"
+#include "input/midi_input.cpp"
+#include "input/input_router.cpp"
+#include "status/status_indicator.cpp"
 
 using daisy::AudioHandle;
 using daisy::DaisySeed;
@@ -43,6 +53,83 @@ int write_xiao_link(void* context, const void* data, std::size_t size) {
                  daisy::UartHandler::Result::OK
              ? static_cast<int>(size)
              : 0;
+}
+
+struct InputLinkContext {
+  partch::link::LinkSession* link = nullptr;
+  DspEngine* dsp = nullptr;
+  std::uint32_t now_ms = 0;
+};
+
+bool send_pot_to_xiao(void* context,
+                      const partch::link::PotEventPayload& value) {
+  auto& link_context = *static_cast<InputLinkContext*>(context);
+  if (link_context.link == nullptr) return false;
+  std::array<std::uint8_t, partch::link::kPotEventPayloadBytes> payload{};
+  if (!partch::link::encode_pot_event(value, payload.data(), payload.size())) {
+    return false;
+  }
+  return link_context.link->send(partch::link::MessageType::PotEvent,
+                                 payload.data(), payload.size(),
+                                 link_context.now_ms);
+}
+
+bool send_note_to_xiao(void* context,
+                       const partch::link::NoteEventPayload& value) {
+  auto& link_context = *static_cast<InputLinkContext*>(context);
+  if (link_context.link == nullptr) return false;
+  std::array<std::uint8_t, partch::link::kNoteEventPayloadBytes> payload{};
+  if (!partch::link::encode_note_event(value, payload.data(), payload.size())) {
+    return false;
+  }
+  return link_context.link->send(partch::link::MessageType::NoteEvent,
+                                 payload.data(), payload.size(),
+                                 link_context.now_ms);
+}
+
+bool send_midi_to_xiao(void* context,
+                       const partch::link::MidiEventPayload& value) {
+  auto& link_context = *static_cast<InputLinkContext*>(context);
+  if (link_context.link == nullptr) return false;
+  std::array<std::uint8_t, partch::link::kMidiEventPayloadBytes> payload{};
+  if (!partch::link::encode_midi_event(value, payload.data(), payload.size())) {
+    return false;
+  }
+  return link_context.link->send(partch::link::MessageType::MidiEvent,
+                                 payload.data(), payload.size(),
+                                 link_context.now_ms);
+}
+
+bool apply_offline_parameter(
+    void* context, const partch::audio::GraphParameterUpdate& value) {
+  auto& link_context = *static_cast<InputLinkContext*>(context);
+  return link_context.dsp != nullptr &&
+         link_context.dsp->enqueue_parameter(value);
+}
+
+void write_status_led(void* context, bool value) {
+  static_cast<DaisySeed*>(context)->SetLed(value);
+}
+
+struct InputGraphContext {
+  partch::audio::LinkAudioBridge* audio = nullptr;
+  partch::input::InputRouter* router = nullptr;
+};
+
+bool graph_ready_with_input_bindings(
+    void* context, const partch::graph::GraphView& view,
+    const std::uint8_t* bytes, std::size_t size, partch::link::GraphMode mode) {
+  auto& graph_context = *static_cast<InputGraphContext*>(context);
+  const auto validated = partch::graph::validate_graph(view);
+  if (validated.status != partch::graph::GraphValidationStatus::Ok ||
+      graph_context.audio == nullptr || graph_context.router == nullptr ||
+      !partch::audio::LinkAudioBridge::graph_ready(
+          graph_context.audio, view, bytes, size, mode)) {
+    return false;
+  }
+  graph_context.router->set_bindings(validated.definition.bindings.data(),
+                                     validated.definition.binding_count);
+  return true;
 }
 
 PARTCH_SRAM_TEXT std::uint32_t audio_callback_clock(void*) {
@@ -98,6 +185,42 @@ int main() {
   dsp_engine.set_callback_clock(audio_callback_clock, nullptr,
                                 audio_block_deadline_cycles);
 
+  std::array<daisy::AdcChannelConfig,
+             partch::input::PotInput::kChannelCount>
+      pot_adc_config{};
+  pot_adc_config[0].InitSingle(daisy::seed::A0);
+  pot_adc_config[1].InitSingle(daisy::seed::A1);
+  pot_adc_config[2].InitSingle(daisy::seed::A2);
+  pot_adc_config[3].InitSingle(daisy::seed::A3);
+  hardware.adc.Init(pot_adc_config.data(), pot_adc_config.size(),
+                    daisy::AdcHandle::OVS_32);
+  hardware.adc.Start();
+
+  daisy::UartHandler midi_uart;
+  daisy::UartHandler::Config midi_uart_config;
+  midi_uart_config.periph =
+      daisy::UartHandler::Config::Peripheral::USART_1;
+  midi_uart_config.mode = daisy::UartHandler::Config::Mode::RX;
+  midi_uart_config.pin_config.rx = daisy::seed::D14;
+  midi_uart_config.baudrate = 31250;
+  const bool midi_uart_ready =
+      midi_uart.Init(midi_uart_config) == daisy::UartHandler::Result::OK;
+
+  partch::status::StatusIndicator status_indicator(write_status_led, &hardware);
+  status_indicator.set_state(partch::status::StatusState::Booting,
+                             daisy::System::GetNow());
+  partch::status::StatusState displayed_status = status_indicator.state();
+
+  InputLinkContext input_link_context{nullptr, &dsp_engine, 0};
+  partch::input::PotInput pot_input;
+  partch::input::MidiInput midi_input;
+  const partch::input::InputRouter::Sinks input_sinks{
+      send_pot_to_xiao, send_note_to_xiao, send_midi_to_xiao,
+      apply_offline_parameter};
+  partch::input::InputRouter input_router(pot_input, midi_input, input_sinks,
+                                          &input_link_context);
+  InputGraphContext input_graph_context{&link_audio_bridge, &input_router};
+
   daisy::UartHandler xiao_uart;
   daisy::UartHandler::Config xiao_uart_config;
   xiao_uart_config.periph =
@@ -111,8 +234,9 @@ int main() {
   partch::link::FrameDecoder xiao_frame_decoder(
       xiao_link_payload, sizeof(xiao_link_payload));
   partch::link::LinkSession xiao_link(
-      write_xiao_link, &xiao_uart, partch::audio::LinkAudioBridge::graph_ready,
-      &link_audio_bridge);
+      write_xiao_link, &xiao_uart, graph_ready_with_input_bindings,
+      &input_graph_context);
+  input_link_context.link = &xiao_link;
   xiao_link.set_event_callbacks(
       partch::audio::LinkAudioBridge::param, &link_audio_bridge,
       partch::audio::LinkAudioBridge::note, &link_audio_bridge,
@@ -158,6 +282,35 @@ int main() {
       }
       xiao_link.poll(daisy::System::GetNow());
     }
+    const std::uint32_t now_ms = daisy::System::GetNow();
+    input_link_context.now_ms = now_ms;
+    if (midi_uart_ready) {
+      std::uint8_t byte = 0;
+      while (midi_uart.BlockingReceive(&byte, 1, 0) ==
+             daisy::UartHandler::Result::OK) {
+        input_router.feed_midi(&byte, 1, now_ms);
+      }
+    }
+    std::array<std::uint16_t, partch::input::PotInput::kChannelCount>
+        pot_values{};
+    for (std::size_t index = 0; index < pot_values.size(); ++index) {
+      const std::uint32_t adc_value =
+          hardware.adc.Get(static_cast<std::uint8_t>(index));
+      pot_values[index] = static_cast<std::uint16_t>((adc_value + 8u) / 16u);
+    }
+    input_router.poll_pots(pot_values.data(), now_ms);
+    input_router.set_connected(
+        xiao_link.state() == partch::link::LinkState::RunningConnected);
+    partch::status::StatusState next_status = xiao_link.state();
+    if (next_status == partch::status::StatusState::RunningXiaoOffline &&
+        dsp_engine.graph_metrics().active_generation == 0) {
+      next_status = partch::status::StatusState::NoValidGraph;
+    }
+    if (next_status != displayed_status) {
+      status_indicator.set_state(next_status, now_ms);
+      displayed_status = next_status;
+    }
+    status_indicator.update(now_ms);
 #if defined(PARTCH_SEED3_SELF_TEST)
     if (!self_test_enqueued &&
         daisy::System::GetNow() - self_test_start >= 5000) {

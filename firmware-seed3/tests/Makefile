@@ -118,3 +118,35 @@ clean:
 		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY) \
 		$(GRAPH_IR_TEST_BINARY) \
 		$(LINK_FRAME_TEST_BINARY) $(LINK_SESSION_TEST_BINARY)
+POT_INPUT_TEST_BINARY := $(BUILD_DIR)/pot_input_test
+MIDI_INPUT_TEST_BINARY := $(BUILD_DIR)/midi_input_test
+STATUS_INDICATOR_TEST_BINARY := $(BUILD_DIR)/status_indicator_test
+POT_INPUT_TEST_SOURCES := pot_input_test.cpp ../src/input/pot_input.cpp \
+	../src/input/midi_input.cpp ../src/input/input_router.cpp
+MIDI_INPUT_TEST_SOURCES := midi_input_test.cpp ../src/input/midi_input.cpp
+STATUS_INDICATOR_TEST_SOURCES := status_indicator_test.cpp \
+	../src/status/status_indicator.cpp
+.PHONY: pot_input_test midi_input_test status_indicator_test
+pot_input_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(POT_INPUT_TEST_SOURCES) -o $(POT_INPUT_TEST_BINARY)
+	$(POT_INPUT_TEST_BINARY)
+
+midi_input_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(MIDI_INPUT_TEST_SOURCES) -o $(MIDI_INPUT_TEST_BINARY)
+	$(MIDI_INPUT_TEST_BINARY)
+
+status_indicator_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(STATUS_INDICATOR_TEST_SOURCES) \
+		-o $(STATUS_INDICATOR_TEST_BINARY)
+	$(STATUS_INDICATOR_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(POT_INPUT_TEST_SOURCES) -o $(POT_INPUT_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(MIDI_INPUT_TEST_SOURCES) -o $(MIDI_INPUT_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(STATUS_INDICATOR_TEST_SOURCES) -o $(STATUS_INDICATOR_TEST_BINARY)
+	$(POT_INPUT_TEST_BINARY)
+	$(MIDI_INPUT_TEST_BINARY)
+	$(STATUS_INDICATOR_TEST_BINARY)
+		$(POT_INPUT_TEST_BINARY) $(MIDI_INPUT_TEST_BINARY) \
+		$(STATUS_INDICATOR_TEST_BINARY)
