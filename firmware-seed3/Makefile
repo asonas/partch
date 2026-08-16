@@ -21,6 +21,7 @@ CPP_STANDARD = -std=gnu++17
 MRUBYC_BUILD_DIR = ../lib/picoruby/build/partch-seed3-mrubyc
 MRUBYC_LIB = $(MRUBYC_BUILD_DIR)/lib/libmruby.a
 C_INCLUDES += -I../firmware-seed3/src
+C_INCLUDES += -I$(DAISYSP_DIR)/Source/Utility
 C_INCLUDES += -I$(MRUBYC_BUILD_DIR)/include
 C_INCLUDES += -I../lib/picoruby/mrbgems/picoruby-mrubyc/include
 C_INCLUDES += -I../lib/picoruby/mrbgems/picoruby-mrubyc/lib/mrubyc/src

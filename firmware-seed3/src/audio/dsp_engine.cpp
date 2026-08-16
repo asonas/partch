@@ -1,6 +1,6 @@
 #include "dsp_engine.h"
 
-#include "platform/sram_text.h"
+#include "audio/sram_text.h"
 
 namespace {
 
@@ -27,6 +27,40 @@ partch::graph::GraphDefinition legacy_graph_definition() {
 }
 
 }  // namespace
+
+PARTCH_SRAM_TEXT bool DspState::apply(const DspCommand& command) {
+  if (command.type != DspCommandType::SetParameter ||
+      command.node_id != kOscillatorNodeId) {
+    return false;
+  }
+
+  switch (command.parameter) {
+    case DspParameter::Frequency:
+      if (!std::isfinite(command.value) || command.value < 20.0f ||
+          command.value > 20000.0f) {
+        return false;
+      }
+      frequency_hz = command.value;
+      return true;
+
+    case DspParameter::Waveform:
+      if (!std::isfinite(command.value) || command.value < 0.0f ||
+          command.value > 3.0f || std::floor(command.value) != command.value) {
+        return false;
+      }
+      waveform = static_cast<Waveform>(static_cast<uint8_t>(command.value));
+      return true;
+
+    case DspParameter::OutputEnabled:
+      if (command.value != 0.0f && command.value != 1.0f) {
+        return false;
+      }
+      output_enabled = command.value == 1.0f;
+      return true;
+  }
+
+  return false;
+}
 
 DspEngine::DspEngine(
     SpscCommandQueue<kCommandQueueCapacity>& command_queue, float sample_rate)

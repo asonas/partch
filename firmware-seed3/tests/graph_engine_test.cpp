@@ -3,6 +3,7 @@
 #include "graph/graph_ir.h"
 #include "test_support.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -40,9 +41,12 @@ void operator delete[](void* pointer, std::size_t) noexcept {
 namespace {
 
 using partch::audio::GraphEngine;
+using partch::audio::GraphBindingInput;
 using partch::audio::GraphMetricsSnapshot;
 using partch::audio::GraphPrepareStatus;
 using partch::audio::GraphWorkspace;
+using partch::audio::WorkspaceTransition;
+using partch::graph::BindingSourceKind;
 using partch::graph::GraphDefinition;
 using partch::graph::NodeType;
 
@@ -85,12 +89,12 @@ GraphDefinition single_voice_filter_graph() {
   graph.payload_crc32 = 0x70707070u;
   graph.node_count = 6;
   graph.edge_count = 5;
-  graph.parameter_count = 11;
+  graph.parameter_count = 10;
   graph.nodes[0] = {1, NodeType::Oscillator, 0, 0, 3, 0, 1};
   graph.nodes[1] = {2, NodeType::Adsr, 0, 3, 5, 1, 1};
   graph.nodes[2] = {3, NodeType::Mixer, 0, 8, 0, 2, 1};
-  graph.nodes[3] = {4, NodeType::Lowpass, 0, 8, 2, 3, 1};
-  graph.nodes[4] = {5, NodeType::Gain, 0, 10, 1, 4, 1};
+  graph.nodes[3] = {4, NodeType::Lowpass, 0, 8, 1, 3, 1};
+  graph.nodes[4] = {5, NodeType::Gain, 0, 9, 1, 4, 1};
   graph.nodes[5] = {6, NodeType::StereoOutput, 0, 0, 0, 5, 0};
   graph.edges[0] = {1, 0, 2, 0};
   graph.edges[1] = {2, 0, 3, 0};
@@ -106,9 +110,40 @@ GraphDefinition single_voice_filter_graph() {
   graph.parameters[6] = {2, 4, 0.0f, 0, 0};
   graph.parameters[7] = {2, 5, 1.0f, 0, 0};
   graph.parameters[8] = {4, 1, 18000.0f, 0, 0};
-  graph.parameters[9] = {4, 2, 0.0f, 0, 0};
-  graph.parameters[10] = {5, 1, 0.2f, 0, 0};
+  graph.parameters[9] = {5, 1, 0.2f, 0, 0};
   return graph;
+}
+
+GraphDefinition graph_with_pot_binding() {
+  GraphDefinition graph = oscillator_graph(1, 0, 0.0f);
+  graph.binding_count = 1;
+  graph.bindings[0] = {BindingSourceKind::Pot, 0, 2, 1, 0.0f, 1.0f, 0, 0};
+  return graph;
+}
+
+struct OwnershipProbe {
+  GraphEngine* engine = nullptr;
+  GraphDefinition definition{};
+  bool pending_rejected = false;
+  bool retiring_rejected = false;
+  bool release_rejected = false;
+};
+
+void ownership_transition_probe(void* opaque, WorkspaceTransition transition,
+                               GraphWorkspace* workspace) {
+  auto& probe = *static_cast<OwnershipProbe*>(opaque);
+  const bool prepared = probe.engine->prepare(probe.definition, *workspace);
+  switch (transition) {
+    case WorkspaceTransition::PendingDetached:
+      probe.pending_rejected = !prepared;
+      break;
+    case WorkspaceTransition::RetiringClaimed:
+      probe.retiring_rejected = !prepared;
+      break;
+    case WorkspaceTransition::RetiringBeforeRelease:
+      probe.release_rejected = !prepared;
+      break;
+  }
 }
 
 bool produces_stereo_audio_for_all_waveforms() {
@@ -174,11 +209,42 @@ bool swaps_at_a_block_boundary_and_releases_old_workspace_afterwards() {
 
   CHECK(engine.prepare(oscillator_graph(1, 0), active));
   engine.process(output, GraphEngine::kBlockSize);
+  const float previous_last_sample = left[GraphEngine::kBlockSize - 1];
   CHECK_EQ(engine.active_generation(), 1u);
   CHECK(engine.prepare(oscillator_graph(2, 1), pending));
   CHECK_EQ(engine.active_generation(), 1u);
   CHECK(engine.process(output, GraphEngine::kBlockSize));
   CHECK_EQ(engine.active_generation(), 2u);
+  CHECK(std::fabs(left[0] - previous_last_sample) < 0.2f);
+  CHECK_EQ(engine.take_released_workspace(), &active);
+  CHECK(engine.prepare(oscillator_graph(3, 2), active));
+  return true;
+}
+
+bool protects_pending_retiring_and_released_workspace_transitions() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace active;
+  GraphWorkspace pending;
+  float left[GraphEngine::kBlockSize]{};
+  float right[GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+  OwnershipProbe probe;
+  probe.engine = &engine;
+  probe.definition = oscillator_graph(3, 2);
+
+  engine.set_workspace_transition_hook(ownership_transition_probe, &probe);
+  CHECK(engine.prepare(oscillator_graph(1, 0), active));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+  CHECK(!engine.prepare(probe.definition, active));
+  CHECK(engine.prepare(oscillator_graph(2, 1), pending));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+
+  CHECK(probe.pending_rejected);
+  CHECK(probe.retiring_rejected);
+  CHECK(probe.release_rejected);
+  CHECK(!engine.workspace_in_use(active));
+  CHECK(engine.workspace_in_use(pending));
+  CHECK(!engine.prepare(probe.definition, active));
   CHECK_EQ(engine.take_released_workspace(), &active);
   CHECK(engine.prepare(oscillator_graph(3, 2), active));
   return true;
@@ -218,6 +284,37 @@ bool rejects_unknown_nodes_and_ports_before_publishing_a_plan() {
   return true;
 }
 
+bool rejects_overlapping_and_unclaimed_edge_ranges() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace workspace;
+
+  GraphDefinition overlapping = oscillator_graph(1, 0);
+  overlapping.nodes[1].edge_start = 0;
+  CHECK(!engine.prepare(overlapping, workspace));
+  CHECK_EQ(engine.last_prepare_status(), GraphPrepareStatus::InvalidNodeRange);
+
+  GraphDefinition unclaimed = oscillator_graph(1, 0);
+  unclaimed.nodes[1].edge_count = 0;
+  CHECK(!engine.prepare(unclaimed, workspace));
+  CHECK_EQ(engine.last_prepare_status(), GraphPrepareStatus::InvalidNodeRange);
+  return true;
+}
+
+bool rejects_lowpass_resonance_until_it_is_implemented() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace workspace;
+  GraphDefinition graph = single_voice_filter_graph();
+  graph.parameter_count = 11;
+  graph.nodes[3].parameter_count = 2;
+  graph.nodes[4].parameter_start = 10;
+  graph.parameters[9] = {4, 2, 0.5f, 0, 0};
+  graph.parameters[10] = {5, 1, 0.2f, 0, 0};
+
+  CHECK(!engine.prepare(graph, workspace));
+  CHECK_EQ(engine.last_prepare_status(), GraphPrepareStatus::UnknownParameter);
+  return true;
+}
+
 bool applies_audio_safe_parameter_updates() {
   GraphEngine engine(48000.0f);
   GraphWorkspace workspace;
@@ -228,6 +325,46 @@ bool applies_audio_safe_parameter_updates() {
   CHECK(engine.enqueue_parameter({1, 2, 880.0f, 1}));
   CHECK(engine.process(output, GraphEngine::kBlockSize));
   CHECK_EQ(engine.rejected_parameter_update_count(), 0u);
+  return true;
+}
+
+bool retains_parameter_smoothing_for_default_parameter_ramps() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace workspace;
+  float left[GraphEngine::kBlockSize]{};
+  float right[GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+  GraphDefinition graph = oscillator_graph(1, 0, 0.0f);
+  graph.parameters[3].smoothing_ms = 10;
+
+  CHECK(engine.prepare(graph, workspace));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+  CHECK(engine.enqueue_parameter({2, 1, 1.0f, 0}));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+
+  float peak = 0.0f;
+  for (const float sample : left) peak = std::max(peak, std::fabs(sample));
+  CHECK(peak > 0.0f);
+  CHECK(peak < 0.2f);
+  return true;
+}
+
+bool resolves_fixed_capacity_binding_inputs_on_the_audio_side() {
+  GraphEngine engine(48000.0f);
+  GraphWorkspace workspace;
+  float left[GraphEngine::kBlockSize]{};
+  float right[GraphEngine::kBlockSize]{};
+  float* output[] = {left, right};
+
+  CHECK(engine.prepare(graph_with_pot_binding(), workspace));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+  CHECK(engine.enqueue_binding_input(
+      GraphBindingInput{BindingSourceKind::Pot, 0, 1.0f, 0}));
+  CHECK(engine.process(output, GraphEngine::kBlockSize));
+
+  bool has_signal = false;
+  for (const float sample : left) has_signal = has_signal || std::fabs(sample) > 0.001f;
+  CHECK(has_signal);
   return true;
 }
 
@@ -303,11 +440,21 @@ int main() {
        maps_graph_waveform_ids_to_expected_shapes},
       {"swaps_at_a_block_boundary_and_releases_old_workspace_afterwards",
        swaps_at_a_block_boundary_and_releases_old_workspace_afterwards},
+      {"protects_pending_retiring_and_released_workspace_transitions",
+       protects_pending_retiring_and_released_workspace_transitions},
       {"keeps_the_swap_block_non_silent_and_bounded",
        keeps_the_swap_block_non_silent_and_bounded},
       {"rejects_unknown_nodes_and_ports_before_publishing_a_plan",
        rejects_unknown_nodes_and_ports_before_publishing_a_plan},
+      {"rejects_overlapping_and_unclaimed_edge_ranges",
+       rejects_overlapping_and_unclaimed_edge_ranges},
+      {"rejects_lowpass_resonance_until_it_is_implemented",
+       rejects_lowpass_resonance_until_it_is_implemented},
       {"applies_audio_safe_parameter_updates", applies_audio_safe_parameter_updates},
+      {"retains_parameter_smoothing_for_default_parameter_ramps",
+       retains_parameter_smoothing_for_default_parameter_ramps},
+      {"resolves_fixed_capacity_binding_inputs_on_the_audio_side",
+       resolves_fixed_capacity_binding_inputs_on_the_audio_side},
       {"processes_single_voice_through_adsr_mixer_lowpass_and_gain",
        processes_single_voice_through_adsr_mixer_lowpass_and_gain},
       {"reports_fixed_capacity_metrics", reports_fixed_capacity_metrics},

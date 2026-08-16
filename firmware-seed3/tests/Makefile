@@ -1,11 +1,14 @@
 CXX ?= c++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic
 CXXFLAGS += -I$(CURDIR)/../src -I$(CURDIR)
-DSP_CXXFLAGS := $(CXXFLAGS) -Wno-unused-private-field
+DSP_CXXFLAGS := $(CXXFLAGS) -Wno-unused-private-field \
+	-DPARTCH_GRAPH_ENGINE_TEST_HOOKS
 
 BUILD_DIR ?= /tmp/partch-seed3-tests
 SPSC_TEST_BINARY := $(BUILD_DIR)/spsc_command_queue_test
 DSP_TEST_BINARY := $(BUILD_DIR)/dsp_state_test
+GRAPH_ENGINE_TEST_BINARY := $(BUILD_DIR)/graph_engine_test
+PARAMETER_SMOOTHER_TEST_BINARY := $(BUILD_DIR)/parameter_smoother_test
 CONTROL_TRANSACTION_TEST_BINARY := $(BUILD_DIR)/control_transaction_test
 SOURCE_HISTORY_TEST_BINARY := $(BUILD_DIR)/source_history_test
 MRUBYC_RUNTIME_POLICY_TEST_BINARY := $(BUILD_DIR)/mrubyc_runtime_policy_test
@@ -16,7 +19,18 @@ DAISYSP_SOURCE_DIR := ../../lib/DaisySP/Source
 DAISYSP_UTILITY_DIR := $(DAISYSP_SOURCE_DIR)/Utility
 DSP_TEST_SOURCES := dsp_state_test.cpp \
 	../src/audio/dsp_engine.cpp \
+	../src/audio/graph_engine.cpp \
+	../src/graph/graph_ir.cpp \
+	../src/checksum/crc32.cpp \
+	$(DAISYSP_SOURCE_DIR)/Control/adsr.cpp \
 	$(DAISYSP_SOURCE_DIR)/Synthesis/oscillator.cpp
+GRAPH_ENGINE_TEST_SOURCES := graph_engine_test.cpp \
+	../src/audio/graph_engine.cpp \
+	../src/graph/graph_ir.cpp \
+	$(DAISYSP_SOURCE_DIR)/Control/adsr.cpp \
+	$(DAISYSP_SOURCE_DIR)/Synthesis/oscillator.cpp \
+	../src/checksum/crc32.cpp
+PARAMETER_SMOOTHER_TEST_SOURCES := parameter_smoother_test.cpp
 CONTROL_TRANSACTION_TEST_SOURCES := control_transaction_test.cpp \
 	../src/runtime/control_transaction.cpp
 SOURCE_HISTORY_TEST_SOURCES := source_history_test.cpp \
@@ -30,7 +44,20 @@ LINK_SESSION_TEST_SOURCES := link_session_test.cpp ../src/link/link_frame.cpp \
 	../src/link/link_session.cpp ../src/graph/graph_ir.cpp \
 	../src/checksum/crc32.cpp
 
-.PHONY: test graph_ir_test link_frame_test link_session_test clean
+.PHONY: test graph_ir_test graph_engine_test parameter_smoother_test \
+	link_frame_test link_session_test clean
+
+graph_engine_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(DSP_CXXFLAGS) -I$(DAISYSP_SOURCE_DIR) -I$(DAISYSP_UTILITY_DIR) \
+		$(GRAPH_ENGINE_TEST_SOURCES) -o $(GRAPH_ENGINE_TEST_BINARY)
+	$(GRAPH_ENGINE_TEST_BINARY)
+
+parameter_smoother_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(PARAMETER_SMOOTHER_TEST_SOURCES) \
+		-o $(PARAMETER_SMOOTHER_TEST_BINARY)
+	$(PARAMETER_SMOOTHER_TEST_BINARY)
 
 graph_ir_test:
 	mkdir -p $(BUILD_DIR)
@@ -51,6 +78,8 @@ test:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) spsc_command_queue_test.cpp -o $(SPSC_TEST_BINARY)
 	$(CXX) $(DSP_CXXFLAGS) -I$(DAISYSP_SOURCE_DIR) -I$(DAISYSP_UTILITY_DIR) $(DSP_TEST_SOURCES) -o $(DSP_TEST_BINARY)
+	$(CXX) $(DSP_CXXFLAGS) -I$(DAISYSP_SOURCE_DIR) -I$(DAISYSP_UTILITY_DIR) $(GRAPH_ENGINE_TEST_SOURCES) -o $(GRAPH_ENGINE_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(PARAMETER_SMOOTHER_TEST_SOURCES) -o $(PARAMETER_SMOOTHER_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(CONTROL_TRANSACTION_TEST_SOURCES) -o $(CONTROL_TRANSACTION_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(SOURCE_HISTORY_TEST_SOURCES) -o $(SOURCE_HISTORY_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(MRUBYC_RUNTIME_POLICY_TEST_SOURCES) -o $(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
@@ -59,6 +88,8 @@ test:
 	$(CXX) $(CXXFLAGS) $(LINK_SESSION_TEST_SOURCES) -o $(LINK_SESSION_TEST_BINARY)
 	$(SPSC_TEST_BINARY)
 	$(DSP_TEST_BINARY)
+	$(GRAPH_ENGINE_TEST_BINARY)
+	$(PARAMETER_SMOOTHER_TEST_BINARY)
 	$(CONTROL_TRANSACTION_TEST_BINARY)
 	$(SOURCE_HISTORY_TEST_BINARY)
 	$(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
@@ -68,6 +99,7 @@ test:
 
 clean:
 	rm -f $(SPSC_TEST_BINARY) $(DSP_TEST_BINARY) \
+		$(GRAPH_ENGINE_TEST_BINARY) $(PARAMETER_SMOOTHER_TEST_BINARY) \
 		$(CONTROL_TRANSACTION_TEST_BINARY) $(SOURCE_HISTORY_TEST_BINARY) \
 		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY) \
 		$(GRAPH_IR_TEST_BINARY) \

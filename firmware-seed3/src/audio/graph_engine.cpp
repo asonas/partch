@@ -1,6 +1,6 @@
 #include "audio/graph_engine.h"
 
-#include "platform/sram_text.h"
+#include "audio/sram_text.h"
 
 #include <algorithm>
 #include <array>
@@ -35,7 +35,9 @@ int find_node(const GraphDefinition& definition, std::uint16_t node_id) {
   return -1;
 }
 
-bool parameter_range(NodeType type, std::uint16_t parameter_id, float value) {
+PARTCH_SRAM_TEXT bool parameter_range(NodeType type,
+                                      std::uint16_t parameter_id,
+                                      float value) {
   switch (type) {
     case NodeType::Oscillator:
       if (parameter_id == 1) {
@@ -57,7 +59,6 @@ bool parameter_range(NodeType type, std::uint16_t parameter_id, float value) {
       return false;
     case NodeType::Lowpass:
       if (parameter_id == 1) return value >= 20.0f && value <= 20000.0f;
-      if (parameter_id == 2) return value >= 0.0f && value <= 1.0f;
       return false;
     case NodeType::Gain:
       return parameter_id == 1 && value >= 0.0f && value <= 1.0f;
@@ -77,7 +78,7 @@ bool valid_source_port(NodeType type, std::uint8_t port) {
   return type != NodeType::StereoOutput && port == 0;
 }
 
-std::uint8_t oscillator_waveform(float value) {
+PARTCH_SRAM_TEXT std::uint8_t oscillator_waveform(float value) {
   const int waveform = static_cast<int>(value + 0.5f);
   switch (std::clamp(waveform, 0, 3)) {
     case 1:
@@ -116,7 +117,10 @@ bool GraphEngine::validate_definition(
     *status = GraphPrepareStatus::TooManyParameters;
     return false;
   }
-
+  if (definition.binding_count > graph::kMaxBindings) {
+    *status = GraphPrepareStatus::TooManyBindings;
+    return false;
+  }
   std::size_t output_count = 0;
   for (std::size_t index = 0; index < definition.node_count; ++index) {
     const NodeDefinition& node = definition.nodes[index];
@@ -181,7 +185,7 @@ bool GraphEngine::validate_definition(
                             parameter.parameter_id >= 1 &&
                             parameter.parameter_id <= 5) ||
                            (node.type == NodeType::Lowpass &&
-                            parameter.parameter_id <= 2) ||
+                            parameter.parameter_id == 1) ||
                            (node.type == NodeType::Gain &&
                             parameter.parameter_id == 1);
         *status = known ? GraphPrepareStatus::ParameterOutOfRange
@@ -208,6 +212,7 @@ bool GraphEngine::validate_definition(
   std::array<std::uint16_t, graph::kMaxNodes> indegree{};
   std::array<std::array<bool, kGraphMaxInputs>, graph::kMaxNodes>
       destination_ports{};
+  std::array<bool, graph::kMaxEdges> claimed_edges{};
   for (std::size_t index = 0; index < definition.edge_count; ++index) {
     const auto& edge = definition.edges[index];
     const int source_index = find_node(definition, edge.source_node);
@@ -234,10 +239,62 @@ bool GraphEngine::validate_definition(
     const auto& node = definition.nodes[node_index];
     for (std::size_t edge_index = node.edge_start;
          edge_index < node.edge_start + node.edge_count; ++edge_index) {
-      if (definition.edges[edge_index].source_node != node.node_id) {
+      if (claimed_edges[edge_index] ||
+          definition.edges[edge_index].source_node != node.node_id) {
         *status = GraphPrepareStatus::InvalidNodeRange;
         return false;
       }
+      claimed_edges[edge_index] = true;
+    }
+  }
+  for (std::size_t index = 0; index < definition.edge_count; ++index) {
+    if (!claimed_edges[index]) {
+      *status = GraphPrepareStatus::InvalidNodeRange;
+      return false;
+    }
+  }
+
+  for (std::size_t index = 0; index < definition.binding_count; ++index) {
+    const auto& binding = definition.bindings[index];
+    const int target_index = find_node(definition, binding.target_node);
+    if (target_index < 0 || !std::isfinite(binding.min) ||
+        !std::isfinite(binding.max) || binding.min > binding.max ||
+        binding.curve != 0 || (binding.flags & ~std::uint8_t{1}) != 0) {
+      *status = GraphPrepareStatus::InvalidBinding;
+      return false;
+    }
+
+    const NodeDefinition& target =
+        definition.nodes[static_cast<std::size_t>(target_index)];
+    if (binding.source_kind == graph::BindingSourceKind::MidiNote) {
+      if (binding.flags != 0 || target.type != NodeType::Oscillator ||
+          binding.target_parameter != 0) {
+        *status = GraphPrepareStatus::InvalidBinding;
+        return false;
+      }
+      continue;
+    }
+    if (binding.source_kind != graph::BindingSourceKind::Pot ||
+        binding.source_index > 3) {
+      *status = GraphPrepareStatus::InvalidBinding;
+      return false;
+    }
+
+    bool found_parameter = false;
+    for (std::size_t parameter_index = target.parameter_start;
+         parameter_index < target.parameter_start + target.parameter_count;
+         ++parameter_index) {
+      const auto& parameter = definition.parameters[parameter_index];
+      if (parameter.parameter_id != binding.target_parameter) continue;
+      found_parameter = parameter_range(target.type, parameter.parameter_id,
+                                        binding.min) &&
+                        parameter_range(target.type, parameter.parameter_id,
+                                        binding.max);
+      break;
+    }
+    if (!found_parameter) {
+      *status = GraphPrepareStatus::InvalidBinding;
+      return false;
     }
   }
 
@@ -280,20 +337,10 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
     return false;
   }
 
-  GraphWorkspace* workspace_pointer = &workspace;
-  if (workspace_in_use(workspace)) {
-    last_prepare_status_.store(GraphPrepareStatus::WorkspaceBusy,
-                               std::memory_order_release);
-    return false;
-  }
-  GraphWorkspace* released = released_.load(std::memory_order_acquire);
-  if (released == workspace_pointer) {
-    released_.compare_exchange_strong(released, nullptr,
-                                      std::memory_order_acq_rel);
-  }
-  GraphWorkspace* active = active_.load(std::memory_order_acquire);
-  GraphWorkspace* pending = pending_.load(std::memory_order_acquire);
-  if (pending != nullptr) {
+  GraphWorkspaceOwner expected_owner = GraphWorkspaceOwner::Available;
+  if (!workspace.owner_.compare_exchange_strong(
+          expected_owner, GraphWorkspaceOwner::Preparing,
+          std::memory_order_acq_rel, std::memory_order_acquire)) {
     last_prepare_status_.store(GraphPrepareStatus::WorkspaceBusy,
                                std::memory_order_release);
     return false;
@@ -305,6 +352,7 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
   plan.payload_crc32 = definition.payload_crc32;
   plan.node_count = definition.node_count;
   plan.parameter_count = definition.parameter_count;
+  plan.binding_count = definition.binding_count;
   plan.output_node = 0;
 
   std::array<std::size_t, graph::kMaxNodes> plan_index{};
@@ -316,7 +364,11 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
     auto& destination = plan.parameters[index];
     destination.node_id = source.node_id;
     destination.parameter_id = source.parameter_id;
+    destination.smoothing_ms = source.smoothing_ms;
     destination.smoother.reset(source.value);
+  }
+  for (std::size_t index = 0; index < definition.binding_count; ++index) {
+    plan.bindings[index] = definition.bindings[index];
   }
   for (std::size_t index = 0; index < topo_count; ++index) {
     const auto& source = definition.nodes[topo[index]];
@@ -346,12 +398,28 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
   }
   plan.valid = true;
 
-  if (active == nullptr) {
-    active_.store(workspace_pointer, std::memory_order_release);
+  GraphWorkspace* workspace_pointer = &workspace;
+  GraphWorkspace* expected_active = nullptr;
+  if (active_.compare_exchange_strong(expected_active, workspace_pointer,
+                                      std::memory_order_release,
+                                      std::memory_order_acquire)) {
+    workspace.owner_.store(GraphWorkspaceOwner::Active,
+                           std::memory_order_release);
     active_generation_.store(plan.generation, std::memory_order_release);
     active_crc32_.store(plan.payload_crc32, std::memory_order_release);
   } else {
-    pending_.store(workspace_pointer, std::memory_order_release);
+    workspace.owner_.store(GraphWorkspaceOwner::Pending,
+                           std::memory_order_release);
+    GraphWorkspace* expected_pending = nullptr;
+    if (!pending_.compare_exchange_strong(
+            expected_pending, workspace_pointer, std::memory_order_release,
+            std::memory_order_acquire)) {
+      workspace.owner_.store(GraphWorkspaceOwner::Available,
+                             std::memory_order_release);
+      last_prepare_status_.store(GraphPrepareStatus::WorkspaceBusy,
+                                 std::memory_order_release);
+      return false;
+    }
   }
   last_prepare_status_.store(GraphPrepareStatus::Ok,
                              std::memory_order_release);
@@ -368,15 +436,33 @@ bool GraphEngine::enqueue_parameter(const GraphParameterUpdate& update) {
   return true;
 }
 
+bool GraphEngine::enqueue_binding_input(const GraphBindingInput& input) {
+  if (!std::isfinite(input.value)) return false;
+  const std::size_t head =
+      binding_input_head_.load(std::memory_order_relaxed);
+  const std::size_t tail =
+      binding_input_tail_.load(std::memory_order_acquire);
+  if (head - tail >= kBindingInputQueueCapacity) return false;
+  binding_input_queue_[head % kBindingInputQueueCapacity] = input;
+  binding_input_head_.store(head + 1, std::memory_order_release);
+  return true;
+}
+
 GraphWorkspace* GraphEngine::take_released_workspace() {
-  return released_.exchange(nullptr, std::memory_order_acq_rel);
+  GraphWorkspace* workspace =
+      released_.exchange(nullptr, std::memory_order_acq_rel);
+  if (workspace != nullptr) {
+    workspace->owner_.store(GraphWorkspaceOwner::Available,
+                            std::memory_order_release);
+  }
+  return workspace;
 }
 
 bool GraphEngine::workspace_in_use(const GraphWorkspace& workspace) const {
-  const GraphWorkspace* pointer = &workspace;
-  return active_.load(std::memory_order_acquire) == pointer ||
-         pending_.load(std::memory_order_acquire) == pointer ||
-         retiring_.load(std::memory_order_acquire) == pointer;
+  const GraphWorkspaceOwner owner =
+      workspace.owner_.load(std::memory_order_acquire);
+  return owner != GraphWorkspaceOwner::Available &&
+         owner != GraphWorkspaceOwner::Released;
 }
 
 void GraphEngine::set_callback_clock(CallbackClock clock, void* context,
@@ -397,7 +483,7 @@ GraphMetricsSnapshot GraphEngine::metrics() const {
   };
 }
 
-void GraphEngine::drain_parameter_updates(GraphPlan& plan) {
+PARTCH_SRAM_TEXT void GraphEngine::drain_parameter_updates(GraphPlan& plan) {
   const std::size_t tail = parameter_tail_.load(std::memory_order_relaxed);
   const std::size_t head = parameter_head_.load(std::memory_order_acquire);
   std::size_t cursor = tail;
@@ -412,8 +498,25 @@ void GraphEngine::drain_parameter_updates(GraphPlan& plan) {
   parameter_tail_.store(cursor, std::memory_order_release);
 }
 
-bool GraphEngine::apply_parameter_update(GraphPlan& plan,
-                                         const GraphParameterUpdate& update) {
+PARTCH_SRAM_TEXT void GraphEngine::drain_binding_inputs(GraphPlan& plan) {
+  const std::size_t tail =
+      binding_input_tail_.load(std::memory_order_relaxed);
+  const std::size_t head =
+      binding_input_head_.load(std::memory_order_acquire);
+  std::size_t cursor = tail;
+  while (cursor != head) {
+    const GraphBindingInput input =
+        binding_input_queue_[cursor % kBindingInputQueueCapacity];
+    if (!apply_binding_input(plan, input)) {
+      rejected_parameter_updates_.fetch_add(1, std::memory_order_relaxed);
+    }
+    ++cursor;
+  }
+  binding_input_tail_.store(cursor, std::memory_order_release);
+}
+
+PARTCH_SRAM_TEXT bool GraphEngine::apply_parameter_update(
+    GraphPlan& plan, const GraphParameterUpdate& update) {
   for (std::size_t node_index = 0; node_index < plan.node_count;
        ++node_index) {
     GraphPlanNode& node = plan.nodes[node_index];
@@ -425,8 +528,10 @@ bool GraphEngine::apply_parameter_update(GraphPlan& plan,
       if (!parameter_range(node.type, update.parameter_id, update.target)) {
         return false;
       }
+      const std::uint16_t ramp_ms =
+          update.ramp_ms == 0 ? parameter.smoothing_ms : update.ramp_ms;
       const std::uint32_t ramp_samples =
-          static_cast<std::uint32_t>(update.ramp_ms) *
+          static_cast<std::uint32_t>(ramp_ms) *
           static_cast<std::uint32_t>(sample_rate_ / 1000.0f);
       parameter.smoother.set_target(update.target, ramp_samples);
       return true;
@@ -436,19 +541,43 @@ bool GraphEngine::apply_parameter_update(GraphPlan& plan,
   return false;
 }
 
-float GraphEngine::parameter_value(const GraphPlan& plan,
-                                   const GraphPlanNode& node,
-                                   std::uint16_t parameter_id,
-                                   float fallback) const {
+PARTCH_SRAM_TEXT bool GraphEngine::apply_binding_input(
+    GraphPlan& plan, const GraphBindingInput& input) {
+  bool applied = false;
+  for (std::size_t index = 0; index < plan.binding_count; ++index) {
+    const auto& binding = plan.bindings[index];
+    if (binding.source_kind != input.source_kind ||
+        binding.source_index != input.source_index ||
+        binding.target_parameter == 0) {
+      continue;
+    }
+    const float normalized = std::clamp(input.value, 0.0f, 1.0f);
+    const float target = binding.min + (binding.max - binding.min) * normalized;
+    if (!apply_parameter_update(
+            plan, {binding.target_node, binding.target_parameter, target,
+                   input.ramp_ms})) {
+      return false;
+    }
+    applied = true;
+  }
+  return applied;
+}
+
+PARTCH_SRAM_TEXT float GraphEngine::parameter_value(
+    const GraphPlan& plan, const GraphPlanNode& node,
+    std::uint16_t parameter_id, float fallback) const {
   for (std::size_t index = node.parameter_start;
        index < node.parameter_start + node.parameter_count; ++index) {
     const auto& parameter = plan.parameters[index];
-    if (parameter.parameter_id == parameter_id) return parameter.smoother.current();
+    if (parameter.parameter_id == parameter_id) {
+      return parameter.smoother.current();
+    }
   }
   return fallback;
 }
 
-float GraphEngine::process_plan_sample(GraphPlan& plan, std::size_t frame) {
+PARTCH_SRAM_TEXT float GraphEngine::process_plan_sample(GraphPlan& plan,
+                                                        std::size_t frame) {
   for (std::size_t index = 0; index < plan.parameter_count; ++index) {
     plan.parameters[index].smoother.next();
   }
@@ -516,11 +645,31 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
     return false;
   }
 
-  GraphWorkspace* next = pending_.exchange(nullptr, std::memory_order_acq_rel);
+  GraphWorkspace* next = nullptr;
+  if (released_.load(std::memory_order_acquire) == nullptr) {
+    next = pending_.exchange(nullptr, std::memory_order_acq_rel);
+  }
   GraphWorkspace* old = active_.load(std::memory_order_acquire);
   if (next != nullptr) {
-    if (old != nullptr) retiring_.store(old, std::memory_order_release);
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+    if (workspace_transition_hook_ != nullptr) {
+      workspace_transition_hook_(workspace_transition_context_,
+                                 WorkspaceTransition::PendingDetached, next);
+    }
+#endif
+    if (old != nullptr) {
+      old->owner_.store(GraphWorkspaceOwner::Retiring,
+                        std::memory_order_release);
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+      if (workspace_transition_hook_ != nullptr) {
+        workspace_transition_hook_(workspace_transition_context_,
+                                   WorkspaceTransition::RetiringClaimed, old);
+      }
+#endif
+    }
     active_.store(next, std::memory_order_release);
+    next->owner_.store(GraphWorkspaceOwner::Active,
+                       std::memory_order_release);
     active_generation_.store(next->plan.generation, std::memory_order_release);
     active_crc32_.store(next->plan.payload_crc32, std::memory_order_release);
     fade_from_ = old;
@@ -530,6 +679,7 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
 
   GraphWorkspace* active = active_.load(std::memory_order_acquire);
   if (active != nullptr && active->plan.valid) {
+    drain_binding_inputs(active->plan);
     drain_parameter_updates(active->plan);
   }
   const std::size_t process_frames = std::min(frames, kGraphBlockSize);
@@ -556,8 +706,22 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
   if (fade_from_ != nullptr) {
     GraphWorkspace* retired = fade_from_;
     fade_from_ = nullptr;
-    retiring_.store(nullptr, std::memory_order_release);
-    released_.store(retired, std::memory_order_release);
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+    if (workspace_transition_hook_ != nullptr) {
+      workspace_transition_hook_(workspace_transition_context_,
+                                 WorkspaceTransition::RetiringBeforeRelease,
+                                 retired);
+    }
+#endif
+    retired->owner_.store(GraphWorkspaceOwner::Released,
+                          std::memory_order_release);
+    GraphWorkspace* expected_released = nullptr;
+    if (!released_.compare_exchange_strong(
+            expected_released, retired, std::memory_order_release,
+            std::memory_order_acquire)) {
+      retired->owner_.store(GraphWorkspaceOwner::Retiring,
+                            std::memory_order_release);
+    }
   }
   completed_blocks_.fetch_add(1, std::memory_order_release);
   const std::uint32_t finished =

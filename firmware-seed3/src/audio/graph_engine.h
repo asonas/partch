@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graph_workspace.h"
+#include "sram_text.h"
 
 #include <array>
 #include <atomic>
@@ -15,6 +16,7 @@ enum class GraphPrepareStatus : std::uint8_t {
   TooManyNodes,
   TooManyEdges,
   TooManyParameters,
+  TooManyBindings,
   UnknownNodeType,
   DuplicateNodeId,
   InvalidNodeRange,
@@ -24,6 +26,7 @@ enum class GraphPrepareStatus : std::uint8_t {
   UnknownParameter,
   ParameterOutOfRange,
   NonFiniteParameter,
+  InvalidBinding,
   Cycle,
   MissingOutput,
   MultipleOutputs,
@@ -39,6 +42,21 @@ struct GraphParameterUpdate {
 
 using ParameterUpdate = GraphParameterUpdate;
 
+struct GraphBindingInput {
+  graph::BindingSourceKind source_kind = graph::BindingSourceKind::Pot;
+  std::uint8_t source_index = 0;
+  float value = 0.0f;
+  std::uint16_t ramp_ms = 0;
+};
+
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+enum class WorkspaceTransition : std::uint8_t {
+  PendingDetached,
+  RetiringClaimed,
+  RetiringBeforeRelease,
+};
+#endif
+
 struct GraphMetricsSnapshot {
   std::uint32_t completed_blocks = 0;
   std::uint32_t callback_duration_ticks = 0;
@@ -53,6 +71,7 @@ class GraphEngine {
   static constexpr float kSampleRate = 48000.0f;
   static constexpr std::size_t kBlockSize = kGraphBlockSize;
   static constexpr std::size_t kParameterQueueCapacity = 64;
+  static constexpr std::size_t kBindingInputQueueCapacity = 32;
 
   using CallbackClock = std::uint32_t (*)(void*);
 
@@ -60,15 +79,26 @@ class GraphEngine {
 
   bool prepare(const graph::GraphDefinition& definition,
                GraphWorkspace& workspace);
-  bool process(float** output, std::size_t frames);
+  PARTCH_SRAM_TEXT bool process(float** output, std::size_t frames);
 
   bool enqueue_parameter(const GraphParameterUpdate& update);
+  bool enqueue_binding_input(const GraphBindingInput& input);
   bool enqueue_parameter_update(const GraphParameterUpdate& update) {
     return enqueue_parameter(update);
   }
 
   GraphWorkspace* take_released_workspace();
   bool workspace_in_use(const GraphWorkspace& workspace) const;
+
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+  using WorkspaceTransitionHook = void (*)(void*, WorkspaceTransition,
+                                            GraphWorkspace*);
+  void set_workspace_transition_hook(WorkspaceTransitionHook hook,
+                                     void* context) {
+    workspace_transition_hook_ = hook;
+    workspace_transition_context_ = context;
+  }
+#endif
 
   void set_callback_clock(CallbackClock clock, void* context,
                           std::uint32_t deadline_ticks);
@@ -100,18 +130,21 @@ class GraphEngine {
                            GraphPrepareStatus* status,
                            std::array<std::size_t, graph::kMaxNodes>* topo,
                            std::size_t* topo_count) const;
-  void drain_parameter_updates(GraphPlan& plan);
-  float process_plan_sample(GraphPlan& plan, std::size_t frame);
-  bool apply_parameter_update(GraphPlan& plan,
-                              const GraphParameterUpdate& update);
-  float parameter_value(const GraphPlan& plan, const GraphPlanNode& node,
-                        std::uint16_t parameter_id,
-                        float fallback) const;
+  PARTCH_SRAM_TEXT void drain_parameter_updates(GraphPlan& plan);
+  PARTCH_SRAM_TEXT void drain_binding_inputs(GraphPlan& plan);
+  PARTCH_SRAM_TEXT float process_plan_sample(GraphPlan& plan,
+                                             std::size_t frame);
+  PARTCH_SRAM_TEXT bool apply_parameter_update(
+      GraphPlan& plan, const GraphParameterUpdate& update);
+  PARTCH_SRAM_TEXT bool apply_binding_input(GraphPlan& plan,
+                                            const GraphBindingInput& input);
+  PARTCH_SRAM_TEXT float parameter_value(
+      const GraphPlan& plan, const GraphPlanNode& node,
+      std::uint16_t parameter_id, float fallback) const;
 
   float sample_rate_ = kSampleRate;
   std::atomic<GraphWorkspace*> active_{nullptr};
   std::atomic<GraphWorkspace*> pending_{nullptr};
-  std::atomic<GraphWorkspace*> retiring_{nullptr};
   std::atomic<GraphWorkspace*> released_{nullptr};
   GraphWorkspace* fade_from_ = nullptr;
 
@@ -119,6 +152,16 @@ class GraphEngine {
       parameter_queue_{};
   std::atomic<std::size_t> parameter_head_{0};
   std::atomic<std::size_t> parameter_tail_{0};
+
+  std::array<GraphBindingInput, kBindingInputQueueCapacity>
+      binding_input_queue_{};
+  std::atomic<std::size_t> binding_input_head_{0};
+  std::atomic<std::size_t> binding_input_tail_{0};
+
+#if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
+  WorkspaceTransitionHook workspace_transition_hook_ = nullptr;
+  void* workspace_transition_context_ = nullptr;
+#endif
 
   CallbackClock callback_clock_ = nullptr;
   void* callback_clock_context_ = nullptr;

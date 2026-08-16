@@ -1,11 +1,14 @@
 #include "daisy_seed.h"
 #include "audio/dsp_engine.h"
+#include "audio/sram_text.h"
 #include "control/dsp_command.h"
 #include "control/spsc_command_queue.h"
+#include "link/link_protocol.h"
 #include "runtime/control_transaction.h"
 #include "runtime/mrubyc_runtime.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -19,6 +22,11 @@ extern std::uint8_t _esram_text[];
 }
 
 namespace {
+constexpr std::uint32_t kAudioBlockDeadlineUs =
+    static_cast<std::uint32_t>(
+        (partch::audio::GraphEngine::kBlockSize * 1000000u + 48000u - 1u) /
+        48000u);
+
 DaisySeed hardware;
 SpscCommandQueue<DspEngine::kCommandQueueCapacity> command_queue;
 DspEngine dsp_engine(command_queue, 48000.0f);
@@ -34,7 +42,7 @@ MrubycRuntime ruby_runtime(ruby_transaction);
   return static_cast<DspEngine*>(context)->prepare_graph(view);
 }
 
-std::uint32_t audio_callback_clock(void*) {
+PARTCH_SRAM_TEXT std::uint32_t audio_callback_clock(void*) {
   return daisy::System::GetUs();
 }
 
@@ -74,6 +82,8 @@ int main() {
   ruby_runtime.discard();
   hardware.SetAudioSampleRate(daisy::SaiHandle::Config::SampleRate::SAI_48KHZ);
   hardware.SetAudioBlockSize(32);
+  dsp_engine.set_callback_clock(audio_callback_clock, nullptr,
+                                kAudioBlockDeadlineUs);
 
   command_queue.push({DspCommandType::SetParameter,
                       DspState::kOscillatorNodeId,
