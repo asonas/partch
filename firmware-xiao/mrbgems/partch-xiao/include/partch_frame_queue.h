@@ -2,6 +2,7 @@
 #define PARTCH_FRAME_QUEUE_H
 
 #include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #define PARTCH_FRAME_HEADER_BYTES 20u
@@ -50,6 +51,7 @@ void partch_frame_queue_init(PartchFrameQueue *queue);
 size_t partch_frame_queue_feed(PartchFrameQueue *queue,
                                const uint8_t *bytes,
                                size_t size);
+bool partch_frame_queue_has_pending(const PartchFrameQueue *queue);
 size_t partch_frame_queue_pop(PartchFrameQueue *queue,
                               uint8_t *output,
                               size_t capacity);

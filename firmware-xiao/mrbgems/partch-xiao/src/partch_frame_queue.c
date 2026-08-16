@@ -305,6 +305,16 @@ partch_frame_queue_feed(PartchFrameQueue *queue,
   return accepted;
 }
 
+bool
+partch_frame_queue_has_pending(const PartchFrameQueue *queue)
+{
+  return queue != NULL &&
+         (queue->control_count > 0 ||
+          queue->high_count > 0 ||
+          queue->normal_count > 0 ||
+          queue->pot_count > 0);
+}
+
 static size_t
 pop_slot(PartchFrameSlot *slots,
          uint8_t *head,

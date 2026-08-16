@@ -13,7 +13,6 @@ static volatile uint16_t tx_head;
 static volatile uint16_t tx_tail;
 static volatile uint32_t tx_dropped;
 static PartchFrameQueue rx_frames;
-static uint8_t rx_chunk[256];
 static bool uart_initialized;
 
 static uint16_t
@@ -52,13 +51,13 @@ partch_xiao_uart_init(uint32_t baudrate)
 static void
 drain_rx_frames(void)
 {
-  size_t count;
+  uint8_t byte;
 
   if (!uart_initialized) return;
-  while (UART_bytes_available(0) > 0) {
-    count = UART_read(0, rx_chunk, sizeof(rx_chunk));
-    if (count == 0) break;
-    partch_frame_queue_feed(&rx_frames, rx_chunk, count);
+  while (!partch_frame_queue_has_pending(&rx_frames) &&
+         UART_bytes_available(0) > 0) {
+    if (UART_read(0, &byte, 1u) != 1u) break;
+    partch_frame_queue_feed(&rx_frames, &byte, 1u);
   }
 }
 
