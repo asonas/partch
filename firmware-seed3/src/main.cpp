@@ -370,7 +370,7 @@ int main() {
   command_queue.push({DspCommandType::SetParameter,
                       DspState::kOscillatorNodeId,
                       DspParameter::OutputEnabled,
-                      1.0f});
+                      active_graph_available ? 1.0f : 0.0f});
 
   hardware.StartAudio(AudioCallback);
 
