@@ -140,6 +140,86 @@ test_graph_is_not_evicted_by_pot(void)
 }
 
 static void
+test_graph_burst_does_not_drop_ack(void)
+{
+  PartchFrameQueue queue;
+  uint8_t wire[PARTCH_FRAME_MAX_BYTES];
+  uint8_t output[PARTCH_FRAME_MAX_BYTES];
+  uint8_t payload[8] = {0};
+  size_t size;
+  uint8_t index = 0;
+
+  partch_frame_queue_init(&queue);
+  while (index < PARTCH_FRAME_QUEUE_HIGH_CAPACITY) {
+    size = frame(wire, 0x16, 100u + index++, payload, sizeof(payload));
+    partch_frame_queue_feed(&queue, wire, size);
+  }
+  size = frame(wire, 0x7f, 200, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(size == PARTCH_FRAME_HEADER_BYTES + sizeof(payload));
+  assert(frame_type(output) == 0x7f);
+  assert(frame_sequence(output) == 200);
+}
+
+static void
+test_control_overflow_keeps_latest_frame(void)
+{
+  PartchFrameQueue queue;
+  uint8_t wire[PARTCH_FRAME_MAX_BYTES];
+  uint8_t output[PARTCH_FRAME_MAX_BYTES];
+  uint8_t payload[8] = {0};
+  size_t size;
+
+  partch_frame_queue_init(&queue);
+  size = frame(wire, 0x7f, 1, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+  size = frame(wire, 0x80, 2, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+  size = frame(wire, 0x7f, 3, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+
+  assert(queue.dropped_high == 1);
+  assert(partch_frame_queue_dropped(&queue) == 1);
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(size == PARTCH_FRAME_HEADER_BYTES + sizeof(payload));
+  assert(frame_sequence(output) == 2);
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(size == PARTCH_FRAME_HEADER_BYTES + sizeof(payload));
+  assert(frame_sequence(output) == 3);
+}
+
+static void
+test_pop_order_is_control_graph_normal_pot(void)
+{
+  PartchFrameQueue queue;
+  uint8_t wire[PARTCH_FRAME_MAX_BYTES];
+  uint8_t output[PARTCH_FRAME_MAX_BYTES];
+  uint8_t payload[8] = {0};
+  size_t size;
+
+  partch_frame_queue_init(&queue);
+  size = frame(wire, 0x16, 1, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+  size = frame(wire, 0x30, 2, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+  size = frame(wire, 0x22, 3, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+  size = frame(wire, 0x7f, 4, payload, sizeof(payload));
+  partch_frame_queue_feed(&queue, wire, size);
+
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(frame_sequence(output) == 4);
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(frame_sequence(output) == 1);
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(frame_sequence(output) == 2);
+  size = partch_frame_queue_pop(&queue, output, sizeof(output));
+  assert(frame_sequence(output) == 3);
+}
+
+static void
 test_incomplete_and_bad_crc_frames_are_not_queued(void)
 {
   PartchFrameQueue queue;
@@ -179,6 +259,9 @@ main(void)
   test_ack_precedes_pot_pressure();
   test_same_pot_keeps_latest();
   test_graph_is_not_evicted_by_pot();
+  test_graph_burst_does_not_drop_ack();
+  test_control_overflow_keeps_latest_frame();
+  test_pop_order_is_control_graph_normal_pot();
   test_incomplete_and_bad_crc_frames_are_not_queued();
   puts("partch frame queue tests: ok");
   return 0;

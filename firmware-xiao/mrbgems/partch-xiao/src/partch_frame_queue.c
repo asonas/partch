@@ -83,10 +83,22 @@ discard_parser_prefix(PartchFrameQueue *queue, size_t size)
 }
 
 static bool
-is_high_priority(uint8_t type)
+is_control(uint8_t type)
 {
   switch (type) {
     case PARTCH_HELLO_ACK:
+    case PARTCH_ACK:
+    case PARTCH_ERROR:
+      return true;
+    default:
+      return false;
+  }
+}
+
+static bool
+is_graph(uint8_t type)
+{
+  switch (type) {
     case PARTCH_GRAPH_BEGIN:
     case PARTCH_GRAPH_DATA:
     case PARTCH_GRAPH_COMMIT:
@@ -95,8 +107,6 @@ is_high_priority(uint8_t type)
     case PARTCH_GRAPH_READ_BEGIN:
     case PARTCH_GRAPH_READ_DATA:
     case PARTCH_GRAPH_READ_END:
-    case PARTCH_ACK:
-    case PARTCH_ERROR:
       return true;
     default:
       return false;
@@ -132,6 +142,22 @@ enqueue_high(PartchFrameQueue *queue, const uint8_t *frame, size_t size)
                    PARTCH_FRAME_QUEUE_HIGH_CAPACITY);
   copy_slot(&queue->high[tail], frame, size);
   queue->high_count++;
+}
+
+static void
+enqueue_control(PartchFrameQueue *queue, const uint8_t *frame, size_t size)
+{
+  uint8_t tail;
+  if (queue->control_count == PARTCH_FRAME_QUEUE_CONTROL_CAPACITY) {
+    queue->control_head = (uint8_t)((queue->control_head + 1u) %
+                                    PARTCH_FRAME_QUEUE_CONTROL_CAPACITY);
+    queue->control_count--;
+    queue->dropped_high++;
+  }
+  tail = (uint8_t)((queue->control_head + queue->control_count) %
+                   PARTCH_FRAME_QUEUE_CONTROL_CAPACITY);
+  copy_slot(&queue->control[tail], frame, size);
+  queue->control_count++;
 }
 
 static void
@@ -193,7 +219,9 @@ static void
 enqueue_frame(PartchFrameQueue *queue, const uint8_t *frame, size_t size)
 {
   uint8_t type = frame[5];
-  if (is_high_priority(type)) {
+  if (is_control(type)) {
+    enqueue_control(queue, frame, size);
+  } else if (is_graph(type)) {
     enqueue_high(queue, frame, size);
   } else if (type == PARTCH_POT_EVENT) {
     enqueue_pot(queue, frame, size);
@@ -304,6 +332,10 @@ partch_frame_queue_pop(PartchFrameQueue *queue,
 {
   size_t size;
   if (queue == NULL || output == NULL) return 0;
+  size = pop_slot(queue->control, &queue->control_head,
+                  &queue->control_count,
+                  PARTCH_FRAME_QUEUE_CONTROL_CAPACITY, output, capacity);
+  if (size > 0) return size;
   size = pop_slot(queue->high, &queue->high_head, &queue->high_count,
                   PARTCH_FRAME_QUEUE_HIGH_CAPACITY, output, capacity);
   if (size > 0) return size;

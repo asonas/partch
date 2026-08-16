@@ -10,6 +10,7 @@
   (PARTCH_FRAME_HEADER_BYTES + PARTCH_FRAME_MAX_PAYLOAD_BYTES)
 
 #define PARTCH_FRAME_QUEUE_HIGH_CAPACITY 2u
+#define PARTCH_FRAME_QUEUE_CONTROL_CAPACITY 2u
 #define PARTCH_FRAME_QUEUE_NORMAL_CAPACITY 2u
 #define PARTCH_FRAME_QUEUE_POT_CAPACITY 4u
 
@@ -19,9 +20,12 @@ typedef struct {
 } PartchFrameSlot;
 
 typedef struct {
+  PartchFrameSlot control[PARTCH_FRAME_QUEUE_CONTROL_CAPACITY];
   PartchFrameSlot high[PARTCH_FRAME_QUEUE_HIGH_CAPACITY];
   PartchFrameSlot normal[PARTCH_FRAME_QUEUE_NORMAL_CAPACITY];
   PartchFrameSlot pot[PARTCH_FRAME_QUEUE_POT_CAPACITY];
+  uint8_t control_head;
+  uint8_t control_count;
   uint8_t high_head;
   uint8_t high_count;
   uint8_t normal_head;
