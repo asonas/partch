@@ -19,6 +19,8 @@ LINK_SESSION_TEST_BINARY := $(BUILD_DIR)/link_session_test
 POT_INPUT_TEST_BINARY := $(BUILD_DIR)/pot_input_test
 MIDI_INPUT_TEST_BINARY := $(BUILD_DIR)/midi_input_test
 STATUS_INDICATOR_TEST_BINARY := $(BUILD_DIR)/status_indicator_test
+GRAPH_STORE_TEST_BINARY := $(BUILD_DIR)/graph_store_test
+GRAPH_BOOT_TEST_BINARY := $(BUILD_DIR)/graph_boot_test
 DSP_TEST_SOURCES := dsp_state_test.cpp \
 	../src/audio/dsp_engine.cpp \
 	../src/audio/graph_engine.cpp \
@@ -51,10 +53,16 @@ POT_INPUT_TEST_SOURCES := pot_input_test.cpp ../src/input/pot_input.cpp \
 MIDI_INPUT_TEST_SOURCES := midi_input_test.cpp ../src/input/midi_input.cpp
 STATUS_INDICATOR_TEST_SOURCES := status_indicator_test.cpp \
 	../src/status/status_indicator.cpp
+GRAPH_STORE_TEST_SOURCES := graph_store_test.cpp \
+	../src/storage/graph_store.cpp ../src/graph/graph_ir.cpp \
+	../src/checksum/crc32.cpp
+GRAPH_BOOT_TEST_SOURCES := graph_boot_test.cpp \
+	../src/storage/graph_boot.cpp ../src/storage/graph_store.cpp \
+	../src/graph/graph_ir.cpp ../src/checksum/crc32.cpp
 
 .PHONY: test dsp_state_test graph_ir_test graph_engine_test parameter_smoother_test \
 	link_audio_bridge_test link_frame_test link_session_test pot_input_test \
-	midi_input_test status_indicator_test clean
+	midi_input_test status_indicator_test graph_store_test graph_boot_test clean
 
 dsp_state_test:
 	mkdir -p $(BUILD_DIR)
@@ -110,6 +118,18 @@ status_indicator_test:
 		-o $(STATUS_INDICATOR_TEST_BINARY)
 	$(STATUS_INDICATOR_TEST_BINARY)
 
+graph_store_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(GRAPH_STORE_TEST_SOURCES) \
+		-o $(GRAPH_STORE_TEST_BINARY)
+	$(GRAPH_STORE_TEST_BINARY)
+
+graph_boot_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(GRAPH_BOOT_TEST_SOURCES) \
+		-o $(GRAPH_BOOT_TEST_BINARY)
+	$(GRAPH_BOOT_TEST_BINARY)
+
 test:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) spsc_command_queue_test.cpp -o $(SPSC_TEST_BINARY)
@@ -126,6 +146,8 @@ test:
 	$(CXX) $(CXXFLAGS) $(POT_INPUT_TEST_SOURCES) -o $(POT_INPUT_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(MIDI_INPUT_TEST_SOURCES) -o $(MIDI_INPUT_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(STATUS_INDICATOR_TEST_SOURCES) -o $(STATUS_INDICATOR_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(GRAPH_STORE_TEST_SOURCES) -o $(GRAPH_STORE_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(GRAPH_BOOT_TEST_SOURCES) -o $(GRAPH_BOOT_TEST_BINARY)
 	$(SPSC_TEST_BINARY)
 	$(DSP_TEST_BINARY)
 	$(GRAPH_ENGINE_TEST_BINARY)
@@ -140,6 +162,8 @@ test:
 	$(POT_INPUT_TEST_BINARY)
 	$(MIDI_INPUT_TEST_BINARY)
 	$(STATUS_INDICATOR_TEST_BINARY)
+	$(GRAPH_STORE_TEST_BINARY)
+	$(GRAPH_BOOT_TEST_BINARY)
 
 clean:
 	rm -f $(SPSC_TEST_BINARY) $(DSP_TEST_BINARY) \
@@ -150,4 +174,5 @@ clean:
 		$(GRAPH_IR_TEST_BINARY) \
 		$(LINK_FRAME_TEST_BINARY) $(LINK_SESSION_TEST_BINARY) \
 		$(POT_INPUT_TEST_BINARY) $(MIDI_INPUT_TEST_BINARY) \
-		$(STATUS_INDICATOR_TEST_BINARY)
+		$(STATUS_INDICATOR_TEST_BINARY) $(GRAPH_STORE_TEST_BINARY) \
+		$(GRAPH_BOOT_TEST_BINARY)
