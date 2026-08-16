@@ -56,3 +56,21 @@ run = "mise exec ruby@4.0.6 -- ruby -I tools/partch-seed3/lib tools/partch-seed3
 [tasks."seed3:host-compiler"]
 description = "Build the pinned Seed3 mruby/c host compiler"
 run = "mise exec ruby@4.0.6 -- env MRUBY_CONFIG=firmware-seed3/picoruby/femtoruby-seed3.rb rake -f lib/picoruby/Rakefile"
+
+[tasks."xiao:setup"]
+description = "Initialize R2P2 submodules for the XIAO RP2040 build"
+run = "mise exec ruby@4.0.6 -- rake -f lib/picoruby/Rakefile r2p2:setup"
+
+[tasks."xiao:build"]
+description = "Build the PicoRuby R2P2 firmware for XIAO RP2040"
+depends = ["xiao:setup"]
+run = "mise exec ruby@4.0.6 -- env PICO_SDK_PATH={{config_root}}/lib/picoruby/mrbgems/picoruby-r2p2/lib/pico-sdk rake -f lib/picoruby/Rakefile r2p2:picoruby:xiao_rp2040:prod"
+
+[tasks."xiao:flash"]
+description = "Flash the latest XIAO RP2040 UF2 with picotool"
+depends = ["xiao:build"]
+run = "find lib/picoruby/build/r2p2/picoruby/xiao_rp2040/prod -maxdepth 1 -name '*.uf2' -print -quit | while IFS= read -r xiao_uf2; do test -n \"$xiao_uf2\" && picotool load -f \"$xiao_uf2\"; done"
+
+[tasks."xiao:test"]
+description = "Run the XIAO Graph, Link, and public API host tests"
+run = "mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib -e 'Dir[\"firmware-xiao/mrbgems/partch-xiao/test/*_test.rb\", \"firmware-xiao/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"

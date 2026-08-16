@@ -64,6 +64,8 @@ module Partch
         @heartbeat_sequence = nil
         @heartbeat_sent_at = nil
         @heartbeat_attempts = 0
+        @pot_callback = nil
+        @midi_callback = nil
         self
       end
 
@@ -102,6 +104,14 @@ module Partch
 
       def status
         @status.dup
+      end
+
+      def on_pot(&callback)
+        @pot_callback = callback
+      end
+
+      def on_midi(&callback)
+        @midi_callback = callback
       end
 
       def send_graph(graph, mode = :volatile)
@@ -358,7 +368,35 @@ module Partch
           end
         when ERROR
           raise LinkError, "Seed3 returned an error"
+        when POT_EVENT
+          raise LinkError, "invalid POT_EVENT" unless payload.bytesize == 8
+
+          event = {
+            index: payload.getbyte(0),
+            normalized: payload.byteslice(2, 2).unpack1("v"),
+            sample_counter: payload.byteslice(4, 4).unpack1("V")
+          }
+          @pot_callback.call(event) if @pot_callback
+          send_event_ack(sequence)
+        when MIDI_EVENT
+          raise LinkError, "invalid MIDI_EVENT" unless payload.bytesize == 8
+
+          event = {
+            status: payload.getbyte(0),
+            data1: payload.getbyte(1),
+            data2: payload.getbyte(2),
+            byte_count: payload.getbyte(3),
+            timestamp_ms: payload.byteslice(4, 4).unpack1("V")
+          }
+          raise LinkError, "invalid MIDI_EVENT byte count" unless event[:byte_count].between?(1, 3)
+
+          @midi_callback.call(event) if @midi_callback
+          send_event_ack(sequence)
         end
+      end
+
+      def send_event_ack(sequence)
+        write_frame(ACK, next_sequence, [sequence, 0, 0].pack("VCCx2"))
       end
 
       def link_state(value)
