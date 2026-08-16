@@ -82,13 +82,13 @@ PARTCH_SRAM_TEXT std::uint8_t oscillator_waveform(float value) {
   const int waveform = static_cast<int>(value + 0.5f);
   switch (std::clamp(waveform, 0, 3)) {
     case 1:
-      return daisysp::Oscillator::WAVE_SAW;
+      return SramOscillator::Saw;
     case 2:
-      return daisysp::Oscillator::WAVE_SQUARE;
+      return SramOscillator::Square;
     case 3:
-      return daisysp::Oscillator::WAVE_TRI;
+      return SramOscillator::Triangle;
     default:
-      return daisysp::Oscillator::WAVE_SIN;
+      return SramOscillator::Sine;
   }
 }
 
@@ -380,12 +380,12 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
     destination.parameter_count = source.parameter_count;
     destination.input_sources.fill(-1);
     destination.buffer.fill(0.0f);
-    destination.oscillator.Init(sample_rate_);
-    destination.adsr.Init(sample_rate_);
-    destination.lowpass.Init();
+    destination.oscillator.initialize(sample_rate_);
+    destination.adsr.initialize(sample_rate_);
+    destination.lowpass.initialize();
     const float cutoff = parameter_value(
         plan, destination, 1, 1000.0f);
-    destination.lowpass.SetFrequency(cutoff / sample_rate_);
+    destination.lowpass.set_frequency(cutoff / sample_rate_);
     if (source.type == NodeType::StereoOutput) plan.output_node = index;
   }
   for (std::size_t index = 0; index < definition.edge_count; ++index) {
@@ -426,7 +426,8 @@ bool GraphEngine::prepare(const graph::GraphDefinition& definition,
   return true;
 }
 
-bool GraphEngine::enqueue_parameter(const GraphParameterUpdate& update) {
+PARTCH_SRAM_TEXT bool GraphEngine::enqueue_parameter(
+    const GraphParameterUpdate& update) {
   if (!std::isfinite(update.target)) return false;
   const std::size_t head = parameter_head_.load(std::memory_order_relaxed);
   const std::size_t tail = parameter_tail_.load(std::memory_order_acquire);
@@ -446,6 +447,13 @@ bool GraphEngine::enqueue_binding_input(const GraphBindingInput& input) {
   binding_input_queue_[head % kBindingInputQueueCapacity] = input;
   binding_input_head_.store(head + 1, std::memory_order_release);
   return true;
+}
+
+PARTCH_SRAM_TEXT bool GraphEngine::apply_parameter_from_callback(
+    const GraphParameterUpdate& update) {
+  GraphWorkspace* active = active_.load(std::memory_order_acquire);
+  return active != nullptr && active->plan.valid &&
+         apply_parameter_update(active->plan, update);
 }
 
 GraphWorkspace* GraphEngine::take_released_workspace() {
@@ -547,10 +555,24 @@ PARTCH_SRAM_TEXT bool GraphEngine::apply_binding_input(
   for (std::size_t index = 0; index < plan.binding_count; ++index) {
     const auto& binding = plan.bindings[index];
     if (binding.source_kind != input.source_kind ||
-        binding.source_index != input.source_index ||
-        binding.target_parameter == 0) {
+        binding.source_index != input.source_index) {
       continue;
     }
+    if (input.source_kind == graph::BindingSourceKind::MidiNote) {
+      if (binding.target_parameter != 0) continue;
+      if (input.gate &&
+          !apply_parameter_update(
+              plan, {binding.target_node, 2, input.value, input.ramp_ms})) {
+        return false;
+      }
+      if (!apply_parameter_update(
+              plan, {binding.target_node, 4, input.gate ? 1.0f : 0.0f, 0})) {
+        return false;
+      }
+      applied = true;
+      continue;
+    }
+    if (binding.target_parameter == 0) continue;
     const float normalized = std::clamp(input.value, 0.0f, 1.0f);
     const float target = binding.min + (binding.max - binding.min) * normalized;
     if (!apply_parameter_update(
@@ -598,29 +620,30 @@ PARTCH_SRAM_TEXT float GraphEngine::process_plan_sample(GraphPlan& plan,
 
     switch (node.type) {
       case NodeType::Oscillator: {
-        node.oscillator.SetFreq(parameter_value(plan, node, 2, 440.0f));
-        node.oscillator.SetWaveform(
+        node.oscillator.set_frequency(parameter_value(plan, node, 2, 440.0f));
+        node.oscillator.set_waveform(
             oscillator_waveform(parameter_value(plan, node, 1, 0.0f)));
         const float level = parameter_value(plan, node, 3, 1.0f);
         const float gate = parameter_value(plan, node, 4, 1.0f);
-        node.buffer[frame] = node.oscillator.Process() * level * gate;
+        node.buffer[frame] = node.oscillator.process() * level * gate;
         break;
       }
       case NodeType::Adsr: {
-        node.adsr.SetAttackTime(parameter_value(plan, node, 1, 0.01f));
-        node.adsr.SetDecayTime(parameter_value(plan, node, 2, 0.1f));
-        node.adsr.SetSustainLevel(parameter_value(plan, node, 3, 0.7f));
-        node.adsr.SetReleaseTime(parameter_value(plan, node, 4, 0.1f));
+        const float attack = parameter_value(plan, node, 1, 0.01f);
+        const float decay = parameter_value(plan, node, 2, 0.1f);
+        const float sustain = parameter_value(plan, node, 3, 0.7f);
+        const float release = parameter_value(plan, node, 4, 0.1f);
         const bool gate = parameter_value(plan, node, 5, 0.0f) >= 0.5f;
-        const float envelope = node.adsr.Process(gate);
+        const float envelope =
+            node.adsr.process(gate, attack, decay, sustain, release);
         node.buffer[frame] = node.input_sources[0] < 0 ? envelope
                                                         : input * envelope;
         break;
       }
       case NodeType::Lowpass: {
         const float cutoff = parameter_value(plan, node, 1, 1000.0f);
-        node.lowpass.SetFrequency(cutoff / sample_rate_);
-        node.buffer[frame] = node.lowpass.Process(input);
+        node.lowpass.set_frequency(cutoff / sample_rate_);
+        node.buffer[frame] = node.lowpass.process(input);
         break;
       }
       case NodeType::Gain:
@@ -698,9 +721,11 @@ PARTCH_SRAM_TEXT bool GraphEngine::process(float** output,
     output[0][frame] = sample;
     output[1][frame] = sample;
   }
+  volatile float* left = output[0];
+  volatile float* right = output[1];
   for (std::size_t frame = process_frames; frame < frames; ++frame) {
-    output[0][frame] = 0.0f;
-    output[1][frame] = 0.0f;
+    left[frame] = 0.0f;
+    right[frame] = 0.0f;
   }
 
   if (fade_from_ != nullptr) {

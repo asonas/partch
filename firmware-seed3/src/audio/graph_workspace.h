@@ -1,11 +1,8 @@
 #pragma once
 
 #include "parameter_smoother.h"
+#include "sram_dsp.h"
 #include "graph/graph_ir.h"
-
-#include "Synthesis/oscillator.h"
-#include "Control/adsr.h"
-#include "Filters/onepole.h"
 
 #include <array>
 #include <atomic>
@@ -40,9 +37,9 @@ struct GraphPlanNode {
   std::uint16_t parameter_start = 0;
   std::uint16_t parameter_count = 0;
   std::array<std::int16_t, kGraphMaxInputs> input_sources{};
-  daisysp::Oscillator oscillator;
-  daisysp::Adsr adsr;
-  daisysp::OnePole lowpass;
+  SramOscillator oscillator;
+  SramAdsr adsr;
+  SramOnePole lowpass;
   std::array<float, kGraphBlockSize> buffer{};
 };
 

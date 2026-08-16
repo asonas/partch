@@ -34,6 +34,12 @@ class DspEngine {
 
   bool prepare_graph(const partch::graph::GraphDefinition& definition);
   bool prepare_graph(const partch::graph::GraphView& view);
+  bool enqueue_parameter(const partch::audio::GraphParameterUpdate& update) {
+    return graph_engine_.enqueue_parameter(update);
+  }
+  bool enqueue_binding_input(const partch::audio::GraphBindingInput& input) {
+    return graph_engine_.enqueue_binding_input(input);
+  }
   void set_callback_clock(partch::audio::GraphEngine::CallbackClock clock,
                           void* context, std::uint32_t deadline_ticks) {
     graph_engine_.set_callback_clock(clock, context, deadline_ticks);

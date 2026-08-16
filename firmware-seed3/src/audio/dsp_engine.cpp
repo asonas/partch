@@ -89,7 +89,7 @@ PARTCH_SRAM_TEXT void DspEngine::drain_commands() {
         update = {2, 1, state_.output_enabled ? 0.2f : 0.0f, 0};
         break;
     }
-    if (!graph_engine_.enqueue_parameter(update)) {
+    if (!graph_engine_.apply_parameter_from_callback(update)) {
       ++rejected_command_count_;
     }
   }

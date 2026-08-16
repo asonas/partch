@@ -1,9 +1,12 @@
 #include "daisy_seed.h"
 #include "audio/dsp_engine.h"
+#include "audio/link_audio_bridge.h"
 #include "audio/sram_text.h"
 #include "control/dsp_command.h"
 #include "control/spsc_command_queue.h"
+#include "link/link_frame.h"
 #include "link/link_protocol.h"
+#include "link/link_session.h"
 #include "runtime/control_transaction.h"
 #include "runtime/mrubyc_runtime.h"
 
@@ -22,28 +25,34 @@ extern std::uint8_t _esram_text[];
 }
 
 namespace {
-constexpr std::uint32_t kAudioBlockDeadlineUs =
-    static_cast<std::uint32_t>(
-        (partch::audio::GraphEngine::kBlockSize * 1000000u + 48000u - 1u) /
-        48000u);
+constexpr std::uint32_t kXiaoLinkBaud = 1000000u;
 
 DaisySeed hardware;
 SpscCommandQueue<DspEngine::kCommandQueueCapacity> command_queue;
 DspEngine dsp_engine(command_queue, 48000.0f);
+partch::audio::LinkAudioBridge link_audio_bridge(dsp_engine);
+alignas(4) std::uint8_t xiao_link_payload[partch::link::kMaxFramePayloadBytes];
 ControlTransaction ruby_transaction;
 MrubycRuntime ruby_runtime(ruby_transaction);
 
-// LinkSession invokes this boundary from the control/main context after its
-// complete Graph IR has passed frame, CRC, and graph validation. It never runs
-// from AudioCallback, so preparing a workspace cannot race the active plan.
-[[maybe_unused]] bool graph_ready_for_audio(
-    void* context, const partch::graph::GraphView& view, const std::uint8_t*,
-    std::size_t, partch::link::GraphMode) {
-  return static_cast<DspEngine*>(context)->prepare_graph(view);
+int write_xiao_link(void* context, const void* data, std::size_t size) {
+  auto& uart = *static_cast<daisy::UartHandler*>(context);
+  auto* bytes = const_cast<std::uint8_t*>(
+      static_cast<const std::uint8_t*>(data));
+  return uart.BlockingTransmit(bytes, size, 10) ==
+                 daisy::UartHandler::Result::OK
+             ? static_cast<int>(size)
+             : 0;
 }
 
 PARTCH_SRAM_TEXT std::uint32_t audio_callback_clock(void*) {
-  return daisy::System::GetUs();
+  return DWT->CYCCNT;
+}
+
+void initialize_audio_callback_clock() {
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
 PARTCH_SRAM_TEXT void AudioCallback(
@@ -82,8 +91,36 @@ int main() {
   ruby_runtime.discard();
   hardware.SetAudioSampleRate(daisy::SaiHandle::Config::SampleRate::SAI_48KHZ);
   hardware.SetAudioBlockSize(32);
+  initialize_audio_callback_clock();
+  const std::uint32_t audio_block_deadline_cycles =
+      (SystemCoreClock / 48000u) *
+      static_cast<std::uint32_t>(partch::audio::GraphEngine::kBlockSize);
   dsp_engine.set_callback_clock(audio_callback_clock, nullptr,
-                                kAudioBlockDeadlineUs);
+                                audio_block_deadline_cycles);
+
+  daisy::UartHandler xiao_uart;
+  daisy::UartHandler::Config xiao_uart_config;
+  xiao_uart_config.periph =
+      daisy::UartHandler::Config::Peripheral::USART_3;
+  xiao_uart_config.mode = daisy::UartHandler::Config::Mode::TX_RX;
+  xiao_uart_config.pin_config.tx = daisy::seed::D2;
+  xiao_uart_config.pin_config.rx = daisy::seed::D1;
+  xiao_uart_config.baudrate = kXiaoLinkBaud;
+  const bool xiao_uart_ready =
+      xiao_uart.Init(xiao_uart_config) == daisy::UartHandler::Result::OK;
+  partch::link::FrameDecoder xiao_frame_decoder(
+      xiao_link_payload, sizeof(xiao_link_payload));
+  partch::link::LinkSession xiao_link(
+      write_xiao_link, &xiao_uart, partch::audio::LinkAudioBridge::graph_ready,
+      &link_audio_bridge);
+  xiao_link.set_event_callbacks(
+      partch::audio::LinkAudioBridge::param, &link_audio_bridge,
+      partch::audio::LinkAudioBridge::note, &link_audio_bridge,
+      partch::audio::LinkAudioBridge::pot, &link_audio_bridge,
+      partch::audio::LinkAudioBridge::midi, &link_audio_bridge);
+  const auto graph_metrics = dsp_engine.graph_metrics();
+  xiao_link.set_graph_metadata(graph_metrics.active_generation,
+                               graph_metrics.active_crc32, 0, 0);
 
   command_queue.push({DspCommandType::SetParameter,
                       DspState::kOscillatorNodeId,
@@ -107,6 +144,20 @@ int main() {
 #endif
 
   while (true) {
+    if (xiao_uart_ready) {
+      std::uint8_t byte = 0;
+      while (xiao_uart.BlockingReceive(&byte, 1, 0) ==
+             daisy::UartHandler::Result::OK) {
+        const partch::link::PushResult result =
+            xiao_frame_decoder.push(&byte, 1);
+        if (result.status == partch::link::FrameDecodeStatus::FrameReady) {
+          xiao_link.handle(result.frame, daisy::System::GetNow());
+        } else if (result.status != partch::link::FrameDecodeStatus::NeedMore) {
+          xiao_link.handle_decode_error(result.status);
+        }
+      }
+      xiao_link.poll(daisy::System::GetNow());
+    }
 #if defined(PARTCH_SEED3_SELF_TEST)
     if (!self_test_enqueued &&
         daisy::System::GetNow() - self_test_start >= 5000) {

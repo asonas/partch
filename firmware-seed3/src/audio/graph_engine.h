@@ -47,6 +47,7 @@ struct GraphBindingInput {
   std::uint8_t source_index = 0;
   float value = 0.0f;
   std::uint16_t ramp_ms = 0;
+  bool gate = false;
 };
 
 #if defined(PARTCH_GRAPH_ENGINE_TEST_HOOKS)
@@ -81,8 +82,11 @@ class GraphEngine {
                GraphWorkspace& workspace);
   PARTCH_SRAM_TEXT bool process(float** output, std::size_t frames);
 
-  bool enqueue_parameter(const GraphParameterUpdate& update);
+  PARTCH_SRAM_TEXT bool enqueue_parameter(
+      const GraphParameterUpdate& update);
   bool enqueue_binding_input(const GraphBindingInput& input);
+  PARTCH_SRAM_TEXT bool apply_parameter_from_callback(
+      const GraphParameterUpdate& update);
   bool enqueue_parameter_update(const GraphParameterUpdate& update) {
     return enqueue_parameter(update);
   }
