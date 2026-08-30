@@ -488,6 +488,8 @@ export default () => (
       pcbY={33}
       pcbRotation={90}
     />
+    {/* K = 1N4148 の帯があるカソード側。回転後は基板上側の穴になる。 */}
+    <silkscreentext text="K" pcbX={-21} pcbY={37} fontSize={1.8} layer="top" />
     {/* U2: H11L1M オプトカプラ (DIP-6) */}
     <chip
       name="U2"
@@ -645,6 +647,8 @@ export default () => (
       pcbY={18.5}
       pcbRotation={90}
     />
+    {/* K = 1N4148 の帯があるカソード側。回転後は基板上側の穴になる。 */}
+    <silkscreentext text="K" pcbX={-8} pcbY={22.5} fontSize={1.8} layer="top" />
     {/* U5: AMS1117-5.0 (SOT-223)。pin1=GND, pin2=VOUT, pin3=VIN, TAB=VOUT */}
     <AMS1117_5_0 name="U5" schX={-10} schY={26} pcbX={5} pcbY={14.5} />
     {/* C14: 12V 入力側 10uF */}
