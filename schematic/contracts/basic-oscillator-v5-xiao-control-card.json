@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "connector": "keyed-2x3-2.54mm",
+  "pins": [
+    { "pin": 1, "net": "RACK_5V" },
+    { "pin": 2, "net": "RACK_5V" },
+    { "pin": 3, "net": "DGND" },
+    { "pin": 4, "net": "DGND" },
+    { "pin": 5, "net": "XIAO_TX" },
+    { "pin": 6, "net": "XIAO_RX" }
+  ],
+  "interfaceSocket": {
+    "gender": "female",
+    "rows": 2,
+    "columns": 3,
+    "pitchMm": 2.54
+  },
+  "controlCardHeader": {
+    "gender": "male",
+    "rows": 2,
+    "columns": 3,
+    "pitchMm": 2.54
+  }
+}
