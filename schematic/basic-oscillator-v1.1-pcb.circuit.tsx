@@ -414,8 +414,17 @@ const EurorackPowerHeader = (props: ChipProps<typeof idcPinLabels>) => (
   />
 )
 
+// 標準フットプリントが自動生成する refdes は既定値だと読めないため、
+// KiCad 変換後に約 1.2mm となる 1.8mm を基板全体の下限にする。
 export default () => (
-  <board width="59.5mm" height="95mm" autorouterEffortLevel="5x" minViaHoleDiameter="0.2mm" minViaPadDiameter="0.45mm">
+  <board
+    width="59.5mm"
+    height="95mm"
+    autorouterEffortLevel="5x"
+    minViaHoleDiameter="0.2mm"
+    minViaPadDiameter="0.45mm"
+    pcbSx={{ "& silkscreentext": { fontSize: 1.8 } }}
+  >
     <net name="VCC_3V3" />
     <net name="GND" />
     <net name="MIDI_RX" />
