@@ -23,10 +23,13 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.17",
-    "tscircuit": "^0.0.2155",
+    "tscircuit": "^0.0.2461",
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@tscircuit/cli": "^0.1.1750"
+    "@tscircuit/cli": "^0.1.2021"
+  },
+  "overrides": {
+    "circuit-json": "0.0.479"
   }
 }
