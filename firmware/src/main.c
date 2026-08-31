@@ -1,8 +1,8 @@
-// Partch - Phase 1: Sine wave output via I2S to WM8960
-// SparkFun Audio Codec Breakout (WM8960) - 24 MHz crystal onboard.
+// Partch RP2040 sine-wave output over I2S.
 //
-// Build with: cmake -DPARTCH_BOARD=xiao_rp2040 (default)
-//         or: cmake -DPARTCH_BOARD=pico
+// Build with: cmake -DPARTCH_BOARD=xiao_rp2040 (WM8960, default)
+//         or: cmake -DPARTCH_BOARD=pico (WM8960)
+//         or: cmake -DPARTCH_BOARD=basic_oscillator_v11 (PCM5102A)
 //
 // Xiao RP2040 connections:
 //   GP6 (D4/SDA) -> SDA      GP0 (D6) -> DDAT
@@ -20,6 +20,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/i2c.h"
+#include "hardware/adc.h"
 #include "hardware/pio.h"
 #include "hardware/dma.h"
 #include "hardware/clocks.h"
@@ -40,7 +41,7 @@
 #define PIN_I2S_BCLK  10
 #define PIN_I2S_LRCK  11   // must be BCLK + 1
 
-#else  // xiao_rp2040 (default)
+#else
 
 #define PIN_I2C_SDA   6
 #define PIN_I2C_SCL   7
@@ -49,6 +50,13 @@
 #define PIN_I2S_BCLK  2
 #define PIN_I2S_LRCK  3    // must be BCLK + 1
 
+#endif
+
+#if defined(PARTCH_BOARD_basic_oscillator_v11)
+#define PIN_POT_1 26
+#define PIN_POT_2 27
+#define PIN_POT_3 28
+#define PIN_POT_4 29
 #endif
 
 // Audio buffer: stereo interleaved as packed 32-bit words
@@ -60,6 +68,8 @@ oscillator_t osc;
 bool audio_running = false;
 static int dma_chan;
 static uint8_t current_buf = 0;
+
+static void setup_i2s(void);
 
 static void fill_audio_buffer(uint32_t *buf, uint32_t len) {
     for (uint32_t i = 0; i < len; i++) {
@@ -90,6 +100,57 @@ static void setup_i2c(void) {
     gpio_pull_up(PIN_I2C_SDA);
     gpio_pull_up(PIN_I2C_SCL);
 }
+
+#if defined(PARTCH_BOARD_basic_oscillator_v11)
+static void setup_pots(void) {
+    adc_init();
+    adc_gpio_init(PIN_POT_1);
+    adc_gpio_init(PIN_POT_2);
+    adc_gpio_init(PIN_POT_3);
+    adc_gpio_init(PIN_POT_4);
+}
+
+static uint16_t read_pot(uint8_t input) {
+    adc_select_input(input);
+    return adc_read();
+}
+
+static float pitch_from_pot(uint16_t value) {
+    return 220.0f + (440.0f * value / 4095.0f);
+}
+
+static void run_v11_bringup(void) {
+    uint16_t pots[4] = {0};
+    uint16_t previous_pitch_pot = UINT16_MAX;
+    uint32_t report_countdown = 0;
+
+    oscillator_init(&osc, 440.0f);
+    audio_running = true;
+    setup_i2s();
+    setup_pots();
+    printf("PCM5102A: I2S ready\n");
+
+    while (1) {
+        for (uint8_t input = 0; input < 4; input++) {
+            pots[input] = read_pot(input);
+        }
+
+        int32_t pitch_change = (int32_t)pots[0] - (int32_t)previous_pitch_pot;
+        if (previous_pitch_pot == UINT16_MAX || pitch_change > 4 || pitch_change < -4) {
+            oscillator_set_freq(&osc, pitch_from_pot(pots[0]));
+            previous_pitch_pot = pots[0];
+        }
+
+        if (report_countdown == 0) {
+            printf("POTS: VR1=%u VR2=%u VR3=%u VR4=%u FREQ=%.1f Hz\n",
+                   pots[0], pots[1], pots[2], pots[3], pitch_from_pot(pots[0]));
+            report_countdown = 10;
+        }
+        report_countdown--;
+        sleep_ms(50);
+    }
+}
+#endif
 
 static void setup_i2s(void) {
     PIO pio = pio0;
@@ -139,6 +200,9 @@ int main(void) {
     sleep_ms(2000);  // Wait for USB serial connection
     printf("Partch: starting\n");
 
+#if defined(PARTCH_BOARD_basic_oscillator_v11)
+    run_v11_bringup();
+#else
     setup_i2c();
     printf("I2C: initialized\n");
 
@@ -162,4 +226,5 @@ int main(void) {
     while (1) {
         tight_loop_contents();
     }
+#endif
 }
