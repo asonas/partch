@@ -61,8 +61,7 @@ static uint16_t unit_to_q15(float value) {
     return (uint16_t)(value * 32767.0f);
 }
 
-void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_ratio,
-                             float harmonic_mix, float output_level) {
+void oscillator_set_harmonic_ratio(oscillator_t *osc, uint8_t harmonic_ratio) {
     if (harmonic_ratio < 2) {
         harmonic_ratio = 2;
     } else if (harmonic_ratio > 8) {
@@ -70,8 +69,22 @@ void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_rat
     }
 
     osc->harmonic_ratio = harmonic_ratio;
+    osc->harmonic_phase_inc = osc->phase_inc * harmonic_ratio;
+}
+
+void oscillator_set_harmonic_mix(oscillator_t *osc, float harmonic_mix) {
     osc->harmonic_mix = unit_to_q15(harmonic_mix);
+}
+
+void oscillator_set_output_level(oscillator_t *osc, float output_level) {
     osc->output_level = unit_to_q15(output_level);
+}
+
+void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_ratio,
+                             float harmonic_mix, float output_level) {
+    oscillator_set_harmonic_ratio(osc, harmonic_ratio);
+    oscillator_set_harmonic_mix(osc, harmonic_mix);
+    oscillator_set_output_level(osc, output_level);
     oscillator_set_freq(osc, freq);
 }
 

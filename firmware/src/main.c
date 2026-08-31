@@ -3,6 +3,7 @@
 // Build with: cmake -DPARTCH_BOARD=xiao_rp2040 (WM8960, default)
 //         or: cmake -DPARTCH_BOARD=pico (WM8960)
 //         or: cmake -DPARTCH_BOARD=basic_oscillator_v11 (PCM5102A)
+//         or: cmake -DPARTCH_BOARD=basic_oscillator_v11_ruby (PCM5102A + mruby/c)
 //
 // Xiao RP2040 connections:
 //   GP6 (D4/SDA) -> SDA      GP0 (D6) -> DDAT
@@ -30,6 +31,7 @@
 #include "wm8960.h"
 #include "oscillator.h"
 #include "ruby_bridge.h"
+#include "board_controls.h"
 
 // --- Board-specific pin definitions ---
 #if defined(PARTCH_BOARD_pico)
@@ -52,7 +54,7 @@
 
 #endif
 
-#if defined(PARTCH_BOARD_basic_oscillator_v11)
+#if defined(PARTCH_V11)
 #define PIN_POT_1 26
 #define PIN_POT_2 27
 #define PIN_POT_3 28
@@ -101,8 +103,8 @@ static void setup_i2c(void) {
     gpio_pull_up(PIN_I2C_SCL);
 }
 
-#if defined(PARTCH_BOARD_basic_oscillator_v11)
-static void setup_pots(void) {
+#if defined(PARTCH_V11)
+void partch_setup_pots(void) {
     adc_init();
     adc_gpio_init(PIN_POT_1);
     adc_gpio_init(PIN_POT_2);
@@ -110,10 +112,12 @@ static void setup_pots(void) {
     adc_gpio_init(PIN_POT_4);
 }
 
-static uint16_t read_pot(uint8_t input) {
+uint16_t partch_read_pot(uint8_t input) {
     adc_select_input(input);
     return adc_read();
 }
+
+#if !defined(PARTCH_RUBY)
 
 static float pitch_from_pot(uint16_t value) {
     return 220.0f + (440.0f * value / 4095.0f);
@@ -142,12 +146,12 @@ static void run_v11_bringup(void) {
     oscillator_set_controls(&osc, 440.0f, 2, 0.0f, 0.20f);
     audio_running = true;
     setup_i2s();
-    setup_pots();
+    partch_setup_pots();
     printf("PCM5102A: I2S ready\n");
 
     while (1) {
         for (uint8_t input = 0; input < 4; input++) {
-            pots[input] = read_pot(input);
+            pots[input] = partch_read_pot(input);
         }
 
         bool controls_changed = false;
@@ -179,6 +183,7 @@ static void run_v11_bringup(void) {
         sleep_ms(50);
     }
 }
+#endif
 #endif
 
 static void setup_i2s(void) {
@@ -231,6 +236,20 @@ int main(void) {
 
 #if defined(PARTCH_BOARD_basic_oscillator_v11)
     run_v11_bringup();
+#elif defined(PARTCH_BOARD_basic_oscillator_v11_ruby)
+    oscillator_init(&osc, 440.0f);
+    oscillator_set_controls(&osc, 440.0f, 2, 0.0f, 0.20f);
+    audio_running = true;
+    partch_setup_pots();
+    setup_i2s();
+    printf("PCM5102A: I2S ready (Ruby)\n");
+
+    ruby_bridge_init();
+    ruby_bridge_run();
+
+    while (1) {
+        tight_loop_contents();
+    }
 #else
     setup_i2c();
     printf("I2C: initialized\n");

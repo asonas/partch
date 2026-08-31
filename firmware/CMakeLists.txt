@@ -6,15 +6,26 @@ project(partch C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
-# Board selection: "xiao_rp2040" (default) or "pico"
+# Board selection: "xiao_rp2040" (default), "pico", or v1.1 variants
 if(NOT DEFINED PARTCH_BOARD)
     set(PARTCH_BOARD "xiao_rp2040")
 endif()
 message(STATUS "Partch target board: ${PARTCH_BOARD}")
 
+set(PARTCH_V11 FALSE)
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby")
+    set(PARTCH_V11 TRUE)
+endif()
+
+set(PARTCH_USE_MRUBYC TRUE)
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11")
+    set(PARTCH_USE_MRUBYC FALSE)
+endif()
+
 pico_sdk_init()
 
-if(NOT PARTCH_BOARD STREQUAL "basic_oscillator_v11")
+if(PARTCH_USE_MRUBYC)
     set(MRUBYC_DIR ${CMAKE_CURRENT_LIST_DIR}/../lib/mrubyc)
     file(GLOB MRUBYC_SOURCES ${MRUBYC_DIR}/src/*.c)
     add_library(mrubyc STATIC
@@ -29,15 +40,21 @@ if(NOT PARTCH_BOARD STREQUAL "basic_oscillator_v11")
     target_compile_definitions(mrubyc PRIVATE MRBC_NO_TIMER=1)
     target_link_libraries(mrubyc pico_stdlib hardware_irq hardware_clocks hardware_sync)
 
+    if(DEFINED ENV{MRBC} AND NOT DEFINED MRBC)
+        set(MRBC "$ENV{MRBC}" CACHE FILEPATH "mruby/c bytecode compiler")
+    endif()
     find_program(MRBC mrbc REQUIRED)
     set(RUBY_SRC ${CMAKE_CURRENT_LIST_DIR}/ruby/patch.rb)
+    if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby")
+        set(RUBY_SRC ${CMAKE_CURRENT_LIST_DIR}/ruby/patch_v11.rb)
+    endif()
     set(RUBY_BYTECODE ${CMAKE_CURRENT_BINARY_DIR}/patch_bytecode.c)
 
     add_custom_command(
         OUTPUT ${RUBY_BYTECODE}
         COMMAND ${MRBC} -B patch_bytecode -o ${RUBY_BYTECODE} ${RUBY_SRC}
         DEPENDS ${RUBY_SRC}
-        COMMENT "Compiling patch.rb to bytecode"
+        COMMENT "Compiling ${RUBY_SRC} to bytecode"
     )
 endif()
 
@@ -48,7 +65,7 @@ set(PARTCH_SOURCES
     src/oscillator.c
 )
 
-if(NOT PARTCH_BOARD STREQUAL "basic_oscillator_v11")
+if(PARTCH_USE_MRUBYC)
     list(APPEND PARTCH_SOURCES src/ruby_bridge.c ${RUBY_BYTECODE})
 endif()
 
@@ -63,6 +80,14 @@ target_compile_definitions(partch PRIVATE
     PICO_STACK_SIZE=4096
 )
 
+if(PARTCH_V11)
+    target_compile_definitions(partch PRIVATE PARTCH_V11=1)
+endif()
+
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby")
+    target_compile_definitions(partch PRIVATE PARTCH_RUBY=1)
+endif()
+
 target_link_libraries(partch
     pico_stdlib
     hardware_i2c
@@ -73,7 +98,7 @@ target_link_libraries(partch
     hardware_irq
 )
 
-if(NOT PARTCH_BOARD STREQUAL "basic_oscillator_v11")
+if(PARTCH_USE_MRUBYC)
     target_link_libraries(partch mrubyc)
 endif()
 

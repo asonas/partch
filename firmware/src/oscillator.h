@@ -18,6 +18,9 @@ typedef struct {
 
 void oscillator_init(oscillator_t *osc, float freq);
 void oscillator_set_freq(oscillator_t *osc, float freq);
+void oscillator_set_harmonic_ratio(oscillator_t *osc, uint8_t harmonic_ratio);
+void oscillator_set_harmonic_mix(oscillator_t *osc, float harmonic_mix);
+void oscillator_set_output_level(oscillator_t *osc, float output_level);
 void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_ratio,
                              float harmonic_mix, float output_level);
 int16_t oscillator_next(oscillator_t *osc);

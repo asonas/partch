@@ -23,6 +23,10 @@ description = "Flash the Basic Oscillator v1.1 PCM5102A bring-up firmware"
 depends = ["v11:build"]
 run = "picotool load firmware/build-v11/partch.uf2 -f && picotool reboot"
 
+[tasks."v11:ruby:build"]
+description = "Build the Basic Oscillator v1.1 mruby/c firmware"
+run = "cmake -B firmware/build-v11-ruby -S firmware -DPARTCH_BOARD=basic_oscillator_v11_ruby && cmake --build firmware/build-v11-ruby -j$(sysctl -n hw.ncpu)"
+
 [tasks."schematic:setup"]
 description = "Install schematic dependencies"
 run = "cd schematic && npm install"
