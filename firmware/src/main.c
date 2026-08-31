@@ -119,12 +119,27 @@ static float pitch_from_pot(uint16_t value) {
     return 220.0f + (440.0f * value / 4095.0f);
 }
 
+static uint8_t harmonic_ratio_from_pot(uint16_t value) {
+    return (uint8_t)(2 + ((uint32_t)value * 7 / 4095));
+}
+
+static float harmonic_mix_from_pot(uint16_t value) {
+    // Keep the fundamental present while making the overtone audible.
+    return 0.40f * value / 4095.0f;
+}
+
+static float output_level_from_pot(uint16_t value) {
+    // PCM5102A is a line-level output; keep headphone tests below full scale.
+    return 0.05f + (0.30f * value / 4095.0f);
+}
+
 static void run_v11_bringup(void) {
     uint16_t pots[4] = {0};
-    uint16_t previous_pitch_pot = UINT16_MAX;
+    uint16_t previous_pots[4] = {UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
     uint32_t report_countdown = 0;
 
     oscillator_init(&osc, 440.0f);
+    oscillator_set_controls(&osc, 440.0f, 2, 0.0f, 0.20f);
     audio_running = true;
     setup_i2s();
     setup_pots();
@@ -135,15 +150,29 @@ static void run_v11_bringup(void) {
             pots[input] = read_pot(input);
         }
 
-        int32_t pitch_change = (int32_t)pots[0] - (int32_t)previous_pitch_pot;
-        if (previous_pitch_pot == UINT16_MAX || pitch_change > 4 || pitch_change < -4) {
-            oscillator_set_freq(&osc, pitch_from_pot(pots[0]));
-            previous_pitch_pot = pots[0];
+        bool controls_changed = false;
+        for (uint8_t input = 0; input < 4; input++) {
+            int32_t change = (int32_t)pots[input] - (int32_t)previous_pots[input];
+            if (previous_pots[input] == UINT16_MAX || change > 4 || change < -4) {
+                controls_changed = true;
+            }
+        }
+        if (controls_changed) {
+            oscillator_set_controls(&osc,
+                                    pitch_from_pot(pots[0]),
+                                    harmonic_ratio_from_pot(pots[1]),
+                                    harmonic_mix_from_pot(pots[2]),
+                                    output_level_from_pot(pots[3]));
+            memcpy(previous_pots, pots, sizeof(previous_pots));
         }
 
         if (report_countdown == 0) {
-            printf("POTS: VR1=%u VR2=%u VR3=%u VR4=%u FREQ=%.1f Hz\n",
-                   pots[0], pots[1], pots[2], pots[3], pitch_from_pot(pots[0]));
+            printf("POTS: VR1=%u VR2=%u VR3=%u VR4=%u FREQ=%.1f Hz HARMONIC=%ux MIX=%u%% LEVEL=%u%%\n",
+                   pots[0], pots[1], pots[2], pots[3],
+                   pitch_from_pot(pots[0]),
+                   harmonic_ratio_from_pot(pots[1]),
+                   (uint32_t)(harmonic_mix_from_pot(pots[2]) * 100.0f),
+                   (uint32_t)(output_level_from_pot(pots[3]) * 100.0f));
             report_countdown = 10;
         }
         report_countdown--;

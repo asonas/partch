@@ -38,17 +38,53 @@ static const int16_t sine_table[WAVETABLE_SIZE] = {
 
 void oscillator_init(oscillator_t *osc, float freq) {
     osc->phase = 0;
+    osc->harmonic_phase = 0;
+    osc->harmonic_mix = 0;
+    osc->output_level = 32767;
+    osc->harmonic_ratio = 2;
     oscillator_set_freq(osc, freq);
 }
 
 void oscillator_set_freq(oscillator_t *osc, float freq) {
     // phase_inc = (WAVETABLE_SIZE * freq / SAMPLE_RATE) in 16.16 fixed-point
     osc->phase_inc = (uint32_t)((freq * WAVETABLE_SIZE * 65536.0f) / SAMPLE_RATE);
+    osc->harmonic_phase_inc = osc->phase_inc * osc->harmonic_ratio;
+}
+
+static uint16_t unit_to_q15(float value) {
+    if (value <= 0.0f) {
+        return 0;
+    }
+    if (value >= 1.0f) {
+        return 32767;
+    }
+    return (uint16_t)(value * 32767.0f);
+}
+
+void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_ratio,
+                             float harmonic_mix, float output_level) {
+    if (harmonic_ratio < 2) {
+        harmonic_ratio = 2;
+    } else if (harmonic_ratio > 8) {
+        harmonic_ratio = 8;
+    }
+
+    osc->harmonic_ratio = harmonic_ratio;
+    osc->harmonic_mix = unit_to_q15(harmonic_mix);
+    osc->output_level = unit_to_q15(output_level);
+    oscillator_set_freq(osc, freq);
 }
 
 int16_t oscillator_next(oscillator_t *osc) {
     // Upper 8 bits of the 16.16 phase = wavetable index
     uint8_t idx = (osc->phase >> 16) & 0xFF;
+    uint8_t harmonic_idx = (osc->harmonic_phase >> 16) & 0xFF;
     osc->phase += osc->phase_inc;
-    return sine_table[idx];
+    osc->harmonic_phase += osc->harmonic_phase_inc;
+
+    int32_t fundamental = sine_table[idx];
+    int32_t harmonic = sine_table[harmonic_idx];
+    int32_t mixed = (fundamental * (32767 - osc->harmonic_mix) +
+                     harmonic * osc->harmonic_mix) / 32767;
+    return (int16_t)((mixed * osc->output_level) / 32767);
 }
