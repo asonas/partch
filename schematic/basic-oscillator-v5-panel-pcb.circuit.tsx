@@ -5,7 +5,6 @@ import { PotRK09, StatusLed3mm, Thonkiconn } from "./components/basic-oscillator
 export default function BasicOscillatorV5PanelBoard(): ReactElement {
   return (
     <board width="39mm" height="110mm" layers={2}>
-      <net name="MIDI_IN_SLEEVE" />
       <PotRK09 name="VR1" pcbX={-9} pcbY={40} pcbRotation={90} />
       <PotRK09 name="VR2" pcbX={9} pcbY={40} pcbRotation={90} />
       <PotRK09 name="VR3" pcbX={-9} pcbY={24} pcbRotation={90} />
@@ -47,7 +46,6 @@ export default function BasicOscillatorV5PanelBoard(): ReactElement {
       <trace from=".J_PANEL_female > .pin13" to=".LED_STATUS > .CATHODE" />
       <trace from=".J_PANEL_female > .pin19" to=".J_AUDIO_L > .S" />
       <trace from=".J_PANEL_female > .pin21" to=".J_AUDIO_R > .S" />
-      <trace from=".J_MIDI_IN > .S" to="net.MIDI_IN_SLEEVE" />
     </board>
   )
 }
