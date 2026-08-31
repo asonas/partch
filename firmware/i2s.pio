@@ -20,14 +20,14 @@
 left_loop:
     out pins, 1       side 0b00  ; data bit, BCLK low, LRCK low (left)
     jmp x--, left_loop side 0b01 ; BCLK high
-    out pins, 1       side 0b00  ; 16th bit, BCLK low
-    set x, 14         side 0b11  ; BCLK high, LRCK high -> right
+    out pins, 1       side 0b10  ; 16th bit, BCLK low, LRCK high -> right
+    set x, 14         side 0b11  ; BCLK high
 
 right_loop:
     out pins, 1       side 0b10  ; data bit, BCLK low, LRCK high (right)
     jmp x--, right_loop side 0b11 ; BCLK high
-    out pins, 1       side 0b10  ; 16th bit, BCLK low
-    set x, 14         side 0b01  ; BCLK high, LRCK low -> left
+    out pins, 1       side 0b00  ; 16th bit, BCLK low, LRCK low -> left
+    set x, 14         side 0b01  ; BCLK high
 .wrap
 
 % c-sdk {
