@@ -16,8 +16,10 @@
     "snapshot:update": "tsci snapshot --update",
     "start": "tsci dev",
     "typecheck": "tsc --noEmit",
+    "build:v4:fast": "tsci build basic-oscillator-v4-panel-pcb.circuit.tsx --routing-disabled --disable-parts-engine && tsci build basic-oscillator-v4-midi-card-pcb.circuit.tsx --routing-disabled --disable-parts-engine && tsci build basic-oscillator-v4-interface-pcb.circuit.tsx --routing-disabled --disable-parts-engine",
     "check:v4-interface": "node scripts/check-v4-panel-interface-contract.mjs",
     "test:v4-interface": "node --test scripts/check-v4-panel-interface-contract.test.mjs",
+    "test:v4:fast": "npm run test:v4-interface && bun test tests/basic-oscillator-v4/panel-board.test.tsx tests/basic-oscillator-v4/interface-board.test.tsx tests/basic-oscillator-v4/interface-placement.test.tsx",
     "test:v4-circuits": "bun test tests/basic-oscillator-v4",
     "test:v4": "npm run test:v4-interface && npm run test:v4-circuits",
     "test:v5": "bun test tests/basic-oscillator-v5"

@@ -5,7 +5,7 @@ import type { AnyCircuitElement } from "tscircuit"
 import BasicOscillatorV4InterfaceBoard from "../../basic-oscillator-v4-interface-pcb.circuit"
 import { DAISY_SEED3_PIN_LABELS } from "../../components/basic-oscillator-v4/daisy-seed3-socket"
 import contract from "../../contracts/basic-oscillator-v4-panel-interface.json"
-import { renderCircuit } from "./render-circuit"
+import { renderCircuitFast } from "./render-circuit"
 
 type PcbBoardElement = AnyCircuitElement & {
   type: "pcb_board"
@@ -48,6 +48,7 @@ type PcbSmtPadElement = AnyCircuitElement & {
 }
 
 const INTERFACE_BOARD_RENDER_TIMEOUT = 120_000
+const circuitJsonPromise = renderCircuitFast(<BasicOscillatorV4InterfaceBoard />)
 
 function sourceChipNames(circuitJson: AnyCircuitElement[]): string[] {
   return circuitJson
@@ -127,7 +128,7 @@ describe("Basic Oscillator v4 interface board", () => {
   test(
     "renders the four-layer board with required hand-soldered connectors",
     async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const circuitJson = await circuitJsonPromise
       const board = circuitJson.find(
         (element): element is PcbBoardElement => element.type === "pcb_board",
       )
@@ -168,7 +169,7 @@ describe("Basic Oscillator v4 interface board", () => {
   test(
     "preserves every J_PANEL pin and net from the shared contract",
     async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const circuitJson = await circuitJsonPromise
 
       expect(panelInterfacePins(circuitJson)).toEqual(
         contract.pins.map(({ pin, net }) => ({ pin, net })),
@@ -180,7 +181,7 @@ describe("Basic Oscillator v4 interface board", () => {
   test(
     "renders the 40-pin Seed3 socket on the case-facing board side",
     async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const circuitJson = await circuitJsonPromise
       const seedSourceComponent = circuitJson.find(
         (element): element is SourceChipElement =>
           element.type === "source_component" &&

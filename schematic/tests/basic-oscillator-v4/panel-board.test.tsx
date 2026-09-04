@@ -3,7 +3,9 @@
 import { describe, expect, test } from "bun:test"
 import type { AnyCircuitElement } from "tscircuit"
 import BasicOscillatorV4PanelBoard from "../../basic-oscillator-v4-panel-pcb.circuit"
-import { renderCircuit } from "./render-circuit"
+import { renderCircuitFast } from "./render-circuit"
+
+const circuitJsonPromise = renderCircuitFast(<BasicOscillatorV4PanelBoard />)
 
 type SourceChip = AnyCircuitElement & {
   type: "source_component"
@@ -133,7 +135,7 @@ function sourceTraceNotConnectedErrors(
 }
 
 function componentNames(
-  circuitJson: Awaited<ReturnType<typeof renderCircuit>>,
+  circuitJson: Awaited<ReturnType<typeof renderCircuitFast>>,
   pattern: RegExp,
 ): string[] {
   return sourceChipComponents(circuitJson)
@@ -143,7 +145,7 @@ function componentNames(
 
 describe("Basic Oscillator v4 panel board", () => {
   test("renders the approved two-layer outline and panel component counts", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const board = circuitJson.find(
       (element): element is PcbBoardElement => element.type === "pcb_board",
     )
@@ -163,7 +165,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("contains only THT panel components", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
 
     expect(
       circuitJson.filter((element) => element.type === "pcb_smtpad"),
@@ -183,7 +185,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("uses the v3-approved RK09D117000B potentiometer", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const potentiometerPartNumbers = sourceChipComponents(circuitJson)
       .filter((component) => /^VR[1-4]$/.test(component.name))
       .map((component) => component.manufacturer_part_number)
@@ -197,7 +199,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("routes every panel interface signal to its THT endpoint", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const traceDisplays = sourceTraceElements(circuitJson).map(
       (trace) => trace.display_name ?? "",
     )
@@ -243,13 +245,13 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("has no unresolved source trace port selectors", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
 
     expect(sourceTraceNotConnectedErrors(circuitJson)).toHaveLength(0)
   })
 
   test("mounts every potentiometer terminals-down so the center detent points to 12 o'clock", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const pcbComponentIdByName = new Map(
       sourceChipComponents(circuitJson).flatMap((source) =>
         pcbComponents(circuitJson)
@@ -287,7 +289,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("keeps potentiometer copper clear of the J_PANEL socket housing", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const pcbComponentIdByName = new Map(
       sourceChipComponents(circuitJson).flatMap((source) =>
         pcbComponents(circuitJson)
@@ -340,7 +342,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("keeps jack bodies clear of the J_PANEL socket solder joints", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const pcbComponentIdByName = new Map(
       sourceChipComponents(circuitJson).flatMap((source) =>
         pcbComponents(circuitJson)
@@ -396,7 +398,7 @@ describe("Basic Oscillator v4 panel board", () => {
   })
 
   test("keeps mounting, silkscreen, and functional placement bands on the panel", async () => {
-    const circuitJson = await renderCircuit(<BasicOscillatorV4PanelBoard />)
+    const circuitJson = await circuitJsonPromise
     const componentNameById = new Map(
       sourceChipComponents(circuitJson).map((component) => [
         component.source_component_id,

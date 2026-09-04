@@ -4,9 +4,10 @@ import { describe, expect, test } from "bun:test"
 import type { AnyCircuitElement } from "tscircuit"
 import BasicOscillatorV4InterfaceBoard from "../../basic-oscillator-v4-interface-pcb.circuit"
 import { courtyardBounds, courtyardOverlap } from "./circuit-json-helpers"
-import { renderCircuit } from "./render-circuit"
+import { renderCircuitFast } from "./render-circuit"
 
 const INTERFACE_BOARD_RENDER_TIMEOUT = 120_000
+const circuitJsonPromise = renderCircuitFast(<BasicOscillatorV4InterfaceBoard />)
 
 type SourceComponentElement = AnyCircuitElement & {
   type: "source_component"
@@ -84,7 +85,7 @@ describe("Basic Oscillator v4 interface board placement", () => {
   test(
     "keeps every component on the board and the USB load switch in the lower-right area",
     async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const circuitJson = await circuitJsonPromise
       const outsideBoardErrors = circuitJson.filter(
         (element): element is PcbComponentOutsideBoardErrorElement =>
           element.type === "pcb_component_outside_board_error",
@@ -116,7 +117,7 @@ describe("Basic Oscillator v4 interface board placement", () => {
   test(
     "keeps the MIDI card socket body clear of every other component's copper",
     async () => {
-      const circuitJson = await renderCircuit(<BasicOscillatorV4InterfaceBoard />)
+      const circuitJson = await circuitJsonPromise
       const socket = courtyardBounds(circuitJson, "J_MIDI_CARD")
       const socketComponentId = pcbComponentId(circuitJson, "J_MIDI_CARD")
       const nameByPcbComponentId = new Map(
