@@ -1,4 +1,5 @@
 #include "storage/graph_store.h"
+#include "storage/graph_storage_device.h"
 #include "checksum/crc32.h"
 #include "graph/graph_ir.h"
 #include "test_support.h"
@@ -148,7 +149,7 @@ std::vector<std::uint8_t> make_cycle_graph(std::uint32_t generation) {
   return graph;
 }
 
-class FakeDevice final : public partch::storage::BytecodeDevice {
+class FakeDevice final : public partch::storage::GraphStorageDevice {
  public:
   FakeDevice()
       : bytes(partch::storage::kGraphSlotBOffset +

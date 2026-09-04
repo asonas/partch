@@ -23,8 +23,8 @@ Seed3はSDRAM上でバイトコードをmruby/c VMへロードし、検証済み
 - ライブ転送ではQSPIへユーザーデータを書き込まない。
 - QSPI書き込みはオーディオ停止後の保守モードだけで行う。
 - バイトコード形式は`RITE 0400`、最大payloadは32 KiBとする。
-- QSPI Bytecode Slot Aはoffset `0x7E0000`、Slot Bはoffset `0x7F0000`、各64 KiBとする。
-- QSPI XIPアプリケーションは`0x90040000`から`0x907DFFFF`までに収める。
+- QSPI Bytecode Slot Aはoffset `0x7A0000`、Slot Bはoffset `0x7B0000`、各64 KiBとする。
+- QSPI XIPアプリケーションは`0x90040000`から`0x9079FFFF`までに収める。
 - ファイルシステム、ネットワーク、汎用GPIO API、デバイス内Rubyコンパイラをmruby/cビルドへ含めない。
 - libDaisyは`3bd68f206ef91c8052503f1e363b7e08438c44f5`、DaisySPは`599511b740f8f3a9b8db72a0642aa45b8a23c3a3`、PicoRubyは`19f3b75ca34a2b0eed440e9085d3f21d3b0a316b`へ固定する。
 - コミットは対象ファイルを明示してステージし、`git ai-commit`を使う。
@@ -47,17 +47,6 @@ Seed3はSDRAM上でバイトコードをmruby/c VMへロードし、検証済み
 `SourceHistory`とPicoRuby mruby VMポートは方針変更で不要になる。
 削除は代替経路のテストが通るTask内で行い、先に消さない。
 
-## 後続XIAO/Seed3 Graph IRのparameter契約
-
-後続のXIAO/Seed3分離実装で受理するparameter IDは、oscillatorの
-`waveform=1`、`frequency_hz=2`、`level=3`、`gate=4`、ADSRの
-`attack=1`、`decay=2`、`sustain=3`、`release=4`、`gate=5`、lowpassの
-`cutoff_hz=1`、gainの`level=1`に限定する。
-mixerとstereo outputはparameterを持たない。
-lowpass resonanceは現行のSRAM-safe runtimeでは未実装であり、Ruby DSL、
-Graph IR validator、GraphEngineの全境界で未対応parameterとして拒否する。
-この判断ではGraph IRのwire formatと既存IDを変更しない。
-
 ---
 
 ## File Map
@@ -65,7 +54,7 @@ Graph IR validator、GraphEngineの全境界で未対応parameterとして拒否
 ### ビルドとメモリ配置
 
 - `firmware-seed3/Makefile`：Daisy Bootloader向けQSPI XIP、mruby/cライブラリ、RAM配置オブジェクトを統合する。
-- `firmware-seed3/LinkerScripts/STM32H750IB_qspi_partch.lds`：XIPアプリケーション領域を`0x90040000..0x907DFFFF`へ制限する。
+- `firmware-seed3/LinkerScripts/STM32H750IB_qspi_partch.lds`：XIPアプリケーション領域を`0x90040000..0x9079FFFF`へ制限する。
 - `firmware-seed3/picoruby/femtoruby-seed3.rb`：mruby/c向けの最小PicoRubyビルドを定義する。
 - `.mise.toml`：Daisy Bootloader、mruby/c、ホストクライアント、ファームウェアのビルドとテスト入口を定義する。
 
@@ -118,7 +107,7 @@ Graph IR validator、GraphEngineの全境界で未対応parameterとして拒否
 
 **Interfaces:**
 - Consumes: Daisy Bootloader、8 MiB QSPI Flash、現在のネイティブDSPアプリケーション。
-- Produces: `APP_TYPE=BOOT_QSPI`アプリケーション、`0x90040000..0x907DFFFF`のリンク領域、ROM DFUまで含む復旧記録。
+- Produces: `APP_TYPE=BOOT_QSPI`アプリケーション、`0x90040000..0x9079FFFF`のリンク領域、ROM DFUまで含む復旧記録。
 
 - [x] **Step 1: リンカーマップ検査を失敗させる**
 
@@ -126,8 +115,8 @@ Add `firmware-seed3/tests/check_qspi_map.sh` that accepts one `.map` path and fa
 
 ```text
 .text starts at or after 0x90040000
-no allocated section reaches 0x907e0000
-no allocated section overlaps 0x907e0000..0x907fffff
+no allocated section reaches 0x907a0000
+no allocated section overlaps 0x907a0000..0x907bffff
 audio callback symbol is in internal executable RAM
 any QSPI writer symbols present at this stage are in internal executable RAM
 ```
@@ -144,7 +133,7 @@ Expected: FAIL because the current build uses `APP_TYPE=BOOT_NONE` and has no re
 Copy the pinned libDaisy `BOOT_QSPI` linker script into `firmware-seed3/LinkerScripts/STM32H750IB_qspi_partch.lds` and change the QSPI application memory declaration to:
 
 ```ld
-QSPIFLASH (rx) : ORIGIN = 0x90040000, LENGTH = 0x7A0000
+QSPIFLASH (rx) : ORIGIN = 0x90040000, LENGTH = 0x760000
 ```
 
 Keep the pinned script's SRAM, DTCMRAM, ITCMRAM, RAM_D2, RAM_D3, and SDRAM declarations unchanged.
@@ -400,7 +389,7 @@ git ai-commit --context "Replace the oversized on-device compiler with a bounded
 
 **Interfaces:**
 - Consumes: raw USB CDC bytes and `MrubycRuntime`.
-- Produces: `FrameDecoder::push(bytes)`, `ProtocolSession::poll()`, and encoded `Response` frames.
+- Produces: `FrameDecoder::push(bytes)`, `ProtocolSession::handle(frame)`, `ProtocolSession::poll()`, and encoded `Response` frames.
 
 Define protocol constants:
 
@@ -414,39 +403,41 @@ enum class MessageType : uint8_t {
   Install = 2,
   Status = 3,
   Ping = 4,
+  Reboot = 5,
   Response = 128,
 };
 ```
 
-- [ ] **Step 1: 分割受信と不正フレームの失敗テストを書く**
+- [x] **Step 1: 分割受信と不正フレームの失敗テストを書く**
 
-Test header byte-by-byte input, payload split at every offset, two frames in one read, wrong magic, unknown version, payload overflow, CRC mismatch, disconnect mid-frame, and recovery on the next valid frame.
+Test header byte-by-byte input, payload split at every offset, two frames in one read, wrong magic, unknown version, payload overflow, CRC mismatch, disconnect mid-frame, and recovery on the next valid frame. Add a `Reboot` request test that requires an empty payload.
 
-- [ ] **Step 2: Redを確認する**
+- [x] **Step 2: Redを確認する**
 
 Run: `mise run seed3:test`
 
 Expected: FAIL because frame types do not exist.
 
-- [ ] **Step 3: 固定容量FrameDecoderを実装する**
+- [x] **Step 3: 固定容量FrameDecoderを実装する**
 
 Use a fixed header buffer and an SDRAM payload buffer.
 Decode little-endian fields explicitly instead of casting wire bytes to a C++ struct.
 Reject invalid headers before accepting payload bytes.
 
-- [ ] **Step 4: ProtocolSessionを実装する**
+- [x] **Step 4: ProtocolSessionを実装する**
 
 `LoadVolatile` must evaluate in shadow mode and call `ControlTransaction::commit_to` only after VM success.
 `Ping` and `Status` must not invoke the VM.
 `Install` returns `RecoveryRequired` until Task 7 supplies storage.
+`Reboot` returns a successful response first, then invokes the injected Daisy Bootloader reset callback only after the complete response has been accepted by USB. If the response cannot be written because USB is disconnected, do not reset.
 
-- [ ] **Step 5: USB切断ポリシーを実装する**
+- [x] **Step 5: USB切断ポリシーを実装する**
 
 On disconnect, clear only the decoder and pending response.
 Do not reset DSP state or stop audio.
 On reconnect, accept a new frame from its first magic byte.
 
-- [ ] **Step 6: テストとビルドを通してコミットする**
+- [x] **Step 6: テストとビルドを通してコミットする**
 
 ```bash
 mise run seed3:test
@@ -474,28 +465,32 @@ git ai-commit --context "Carry checksummed bytecode frames over reconnectable US
 - Consumes: `BytecodeArtifact` and a serial byte stream.
 - Produces: `run`, `watch`, `status`, request IDs, timeout handling, process exit codes.
 
-- [ ] **Step 1: フレーム互換性の失敗テストを書く**
+- [x] **Step 1: フレーム互換性の失敗テストを書く**
 
 Use the same byte fixtures as device `frame_test.cpp`.
 Assert exact 20-byte header output and CRC values so the Ruby encoder and C++ decoder cannot drift.
 
-- [ ] **Step 2: Transportの失敗テストを書く**
+- [x] **Step 2: Transportの失敗テストを書く**
 
 Use an in-memory duplex transport to test partial writes, partial reads, request ID mismatch, timeout, disconnect, and reconnect.
 
-- [ ] **Step 3: Redを確認する**
+- [x] **Step 3: Redを確認する**
 
 Run: `mise run seed3:host-test`
 
 Expected: FAIL because the host frame and transport classes do not exist.
 
-- [ ] **Step 4: runとstatusを実装する**
+- [x] **Step 4: runとstatusを実装する**
 
 `run PATCH.rb` must compile, connect, send `Ping`, send `LoadVolatile`, wait for the matching response, and exit nonzero on every failure.
 
 `status` must print protocol version, active bytecode CRC, installed generation, callback overrun count, last error, and free VM memory.
+`reboot` sends `Reboot`, waits for its successful response, and then treats the expected USB disconnect as the handoff to Daisy Bootloader.
 
-- [ ] **Step 5: watchを実装する**
+Statusの固定18バイトpayload、ホストデコード、実機取得まで完了した。
+installed generationとcallback overrun countは、それぞれTask 7のストレージ実装と後続の音声期限計測まで`0`を返す。
+
+- [x] **Step 5: watchを実装する**
 
 Poll the source file metadata at 200 ms intervals.
 After a change, wait until size and mtime are stable for two polls, then compile and send once.
@@ -527,7 +522,7 @@ git ai-commit --context "Compile canonical Ruby files on the host and deliver ve
 - Consumes: existing canonical source file and `Session#load_volatile`.
 - Produces: `repl PATCH.rb` and atomic canonical-file replacement.
 
-- [ ] **Step 1: 正本更新ポリシーの失敗テストを書く**
+- [x] **Step 1: 正本更新ポリシーの失敗テストを書く**
 
 Test all of the following:
 
@@ -541,25 +536,25 @@ multiline input compiles only after the user closes the block
 replacement uses a temporary file in the same directory and rename
 ```
 
-- [ ] **Step 2: Redを確認する**
+- [x] **Step 2: Redを確認する**
 
 Run: `mise run seed3:host-test`
 
 Expected: FAIL because `SourceFile` and `repl` do not exist.
 
-- [ ] **Step 3: SourceFileを実装する**
+- [x] **Step 3: SourceFileを実装する**
 
 Build each candidate as `existing_source + input + "\n"`.
 Write a successful candidate to a same-directory temporary path, flush and fsync it, then rename it over the canonical file.
 Do not mutate the canonical file before the device response is `Ok`.
 
-- [ ] **Step 4: REPL入力を実装する**
+- [x] **Step 4: REPL入力を実装する**
 
 Display `partch> ` for a new input and `... ` for continuation.
 Use host compilation to decide whether source is incomplete.
 Print compile errors locally and device evaluation errors with their device error class.
 
-- [ ] **Step 5: 旧SourceHistoryを削除する**
+- [x] **Step 5: 旧SourceHistoryを削除する**
 
 Run repository search before deletion:
 
@@ -581,6 +576,56 @@ Verify:
 6. reconnect and `run` succeeds.
 7. `repl` writes only successful input to the canonical file.
 8. 100 alternating updates produce zero callback overruns and no gap longer than one audio block.
+
+自動確認済み: 最終ビルドでの`run`、`watch`の重複送信防止、10回連続評価後のVMメモリ維持、実行時検証エラー後のactive CRC維持。
+未確認: 最新ビルドでの音声測定、切断・再接続、REPL、100回更新時の音声期限測定。
+
+---
+
+## 2026-08-11 作業引き継ぎ
+
+このセッションではTask 6の自動・通信確認まで完了し、Task 7の実装にはまだ着手していない。
+最終ファームウェアは`firmware-seed3/build/partch-seed3.bin`へ生成し、Seed3のQSPIアドレス`0x90040000`へ書き込み済みである。
+
+```text
+size: 186136 bytes
+sha256: c6a76f5376391b51b0ec386704c1cc0edbd754a796cd0b775aa16250bc5c5696
+```
+
+確認済み:
+
+- `mise run seed3:host-test`: 30 runs, 86 assertions, 0 failures, 0 errors, 0 skips
+- `mise run seed3:test`: firmware tests all passed
+- `mise run seed3:build`: success
+- `sh firmware-seed3/tests/check_qspi_map.sh firmware-seed3/build/partch-seed3.map`: PASS
+- Ruby syntax、`git diff --check`、`SourceHistory|source_history`の残存検索: 問題なし
+- 有効なOsc評価10回後も`free_vm_memory=258624`
+- 無効な`Partch.output(nil)`後も`active_bytecode_crc=5ceb1286`
+- `watch`の初回送信、変更後1回送信、重複送信抑制
+
+未確認のGate項目:
+
+- 最新ビルドでの音声聴取・録音
+- コンパイルエラーと実行時検証エラー後の発音維持
+- USBを10秒切断した状態での発音維持と再接続後の`run`
+- REPLの実機反映と正本更新
+- 100回更新時のcallback overrunと無音区間
+
+次回は、上記の人間Gateを確認した後、Task 7 Step 1のCRC・二相保存の失敗テストを追加する。
+Task 7のテスト対象は空のQSPI、世代1/2、CRC破損、RITE不一致、preparedのみ、短いpayload、世代ラップ、各書き込み段階の電断である。
+まだ`firmware-seed3/src/storage`へファイルを作成していないため、次回はRedから始める。
+
+今回の作業ではコミットを作成していない。
+既存の`lib/picoruby`の変更、`docs/superpowers/reviews/`、`firmware-seed3/build/`などの作業ツリー状態は次回も保持する。
+
+## 2026-08-12 最新引き継ぎ
+
+Task 7 Step 1のCRCテストとBytecodeStoreの初期実装に着手した。
+空のFlash、1世代保存、2世代保存のテストは通過しているが、最新世代のpayload CRC破損時に直前世代へフォールバックするテストが失敗している。
+現在の`inspect`はヘッダーだけを検証しており、payloadのRITEとCRC検証が未実装である。
+この修正はまだ適用されていない。
+
+詳細な再開手順、テスト結果、作業ツリー上の注意は[2026-08-12 Seed3 Task 7引き継ぎ](../handoffs/2026-08-12-seed3-task7-bytecode-store.md)を参照する。
 
 - [ ] **Step 7: テストとビルドを通してコミットする**
 
@@ -633,18 +678,18 @@ struct BytecodeSlotHeader {
 Do not write the C++ struct representation directly to flash.
 Serialize each field explicitly to avoid padding and ABI differences.
 
-- [ ] **Step 1: CRCと二相保存の失敗テストを書く**
+- [x] **Step 1: CRCと二相保存の失敗テストを書く**
 
 Assert `crc32("123456789") == 0xcbf43926`.
 Use an in-memory device to test blank flash, one generation, two generations, CRC corruption, wrong RITE version, prepared-only slot, truncated payload, generation wrap, and power loss after every write step.
 
-- [ ] **Step 2: Redを確認する**
+- [x] **Step 2: Redを確認する**
 
 Run: `mise run seed3:test`
 
 Expected: FAIL because storage types do not exist.
 
-- [ ] **Step 3: BytecodeStoreを実装する**
+- [x] **Step 3: BytecodeStoreを実装する**
 
 `install` must:
 
@@ -657,18 +702,18 @@ Expected: FAIL because storage types do not exist.
 7. re-read the committed header;
 8. preserve the previous committed slot until step 7 succeeds.
 
-- [ ] **Step 4: QSPI領域制限を実装する**
+- [x] **Step 4: QSPI領域制限を実装する**
 
 `QspiBytecodeDevice` must reject every erase, write, or read outside these physical ranges:
 
 ```text
-0x7e0000..0x7effff
-0x7f0000..0x7fffff
+0x7a0000..0x7affff
+0x7b0000..0x7bffff
 ```
 
 It must verify the detected QSPI capacity is at least 8 MiB before enabling writes.
 
-- [ ] **Step 5: SRAM保守モードを実装する**
+- [x] **Step 5: SRAM保守モードを実装する**
 
 Place the writer entry point and every transitive function it calls in an internal RAM section.
 Before calling it:
@@ -683,7 +728,7 @@ Before calling it:
 After committed verification, request a system reset.
 On failure, keep the last committed slot and reset into recovery.
 
-- [ ] **Step 6: マップ検査へRAM配置を追加する**
+- [x] **Step 6: マップ検査へRAM配置を追加する**
 
 Extend `check_qspi_map.sh` to fail if the writer entry point, erase/write helpers, wait-ready loop, or active exception handlers resolve into QSPI.
 
@@ -713,7 +758,7 @@ git ai-commit --context "Install verified bytecode through an SRAM-only maintena
 - Consumes: successful volatile payload CRC and `BytecodeStore`.
 - Produces: `partch-seed3 install PATCH.rb`, boot current/previous selection, silent host-wait fallback.
 
-- [ ] **Step 1: installホスト方針の失敗テストを書く**
+- [x] **Step 1: installホスト方針の失敗テストを書く**
 
 Test that install:
 
@@ -728,11 +773,11 @@ checks the installed generation after reboot
 returns nonzero if the generation or CRC differs
 ```
 
-- [ ] **Step 2: 起動選択の失敗テストを書く**
+- [x] **Step 2: 起動選択の失敗テストを書く**
 
 Use a fake `BytecodeStore` and fake runtime to test newest valid, newest CRC failure, newest evaluation failure, previous valid, both invalid, and no slots.
 
-- [ ] **Step 3: Redを確認する**
+- [x] **Step 3: Redを確認する**
 
 Run:
 
@@ -743,12 +788,12 @@ mise run seed3:test
 
 Expected: FAIL because install and boot selection are incomplete.
 
-- [ ] **Step 4: installを実装する**
+- [x] **Step 4: installを実装する**
 
 The host command must require an explicit interactive confirmation unless `--yes` is supplied.
 The confirmation text must state that audio stops and the device reboots.
 
-- [ ] **Step 5: 起動フォールバックを実装する**
+- [x] **Step 5: 起動フォールバックを実装する**
 
 At device boot:
 
@@ -783,6 +828,45 @@ git ai-commit --context "Install canonical host patches as recoverable QSPI gene
 ```
 
 ---
+
+## 2026-08-12 再開時点の実装状態
+
+Task 7の二世代バイトコードストア、QSPI領域制限、SRAM保守モードと、Task 8のホスト`install`および起動時フォールバックまで実装済みである。
+コミットはまだ作成していない。
+
+自動検証の最新結果は次のとおりである。
+
+```text
+mise run seed3:host-test
+34 runs, 108 assertions, 0 failures, 0 errors, 0 skips
+
+mise run seed3:test
+ファームウェア側テスト全件 PASS
+
+mise run seed3:build
+成功
+
+sh firmware-seed3/tests/check_qspi_map.sh firmware-seed3/build/partch-seed3.map
+map check: PASS
+```
+
+最新バイナリは`firmware-seed3/build/partch-seed3.bin`である。
+サイズは193896 bytes、SHA-256は`97bee9937ce4d5010fccce0dfe503291e10950c3afd5fb51f110ac5db95d3dec`、QSPIロードアドレスは`0x90040000`である。
+
+Slot Aは`0x7a0000`、Slot Bは`0x7b0000`、各スロットは64 KiBである。
+8 MiB未満のQSPIは保存処理を無効にする。
+起動時は最新世代をシャドー評価し、失敗時は前世代へ戻り、両方が無効なら出力を有効化せずUSB待機へ移行する。
+`Status`には保存不在、保存エラー、評価エラーを返す。
+
+実機Gate 6では旧配置のバイナリをSeed3のDaisy Bootloader経由で`0x90040000`へ書き込み、`File downloaded successfully`と`Transitioning to dfuMANIFEST state`を確認した。
+書き込み後は通常起動後のUSB CDCを検出できず、ユーザー確認でも音声が出なかった。
+Statusも取得できていないため、Gate 6は未承認である。
+ROM DFUから固定Daisy Bootloaderを内蔵Flashへ再書き込みし、`File downloaded successfully`まで確認した。
+その後、Daisy BootloaderのQSPI DFUが再列挙されることを確認した。
+実機のDFUマップ外を参照している可能性を切り分けるため、Slotを`0x7a0000`/`0x7b0000`へ移し、アプリ領域を`0x760000`へ縮小した修正版をビルドした。
+修正版をBootloaderへ書き込み、`File downloaded successfully`と`Transitioning to dfuMANIFEST state`を確認した。DFUからは離脱したが、こちらの環境では通常起動後のUSB CDCをまだ検出できていない。
+有効な保存Slotがない起動は仕様上無音・USB待機となるため、次はUSB CDCの列挙と`Status`取得で起動完了を確認したうえで、`LoadVolatile`、`install --yes`、Slot切り替え、書き込み途中のリセット、Slot破損時の復旧、両Slot無効時のUSB復帰を確認する。
+実機確認では、通常のライブ更新とUSB切断では音声が継続し、`install`中だけ音声が停止することも確認する。
 
 ### Task 9: PoCをクリーン環境で再現する
 

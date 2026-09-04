@@ -1,8 +1,10 @@
-# XIAO RP2040 control firmware
+# XIAO RP2350 control firmware
 
-`firmware-xiao/` は XIAO RP2040 上の PicoRuby/R2P2 制御面です。
+`firmware-xiao/`はBasic Oscillator v5.1 firmwareのXIAO RP2350制御面です。
 USB CDC の REPL は R2P2 が提供し、`partch-xiao` は XIAO D6/GP0 を TX、D7/GP1 を RX として Seed3 と 1,000,000 baud・8N1 で通信します。
 音声処理、オーディオ codec、ポット、MIDI TRS Type A の入力処理は Seed3 側の責務です。
+
+RP2040向けのビルド入口も互換構成として残していますが、v5.1の対象はRP2350です。
 
 ## Ruby API
 
@@ -27,7 +29,8 @@ native transportはUARTの4096バイトringを完全frame化してからRubyへ�
 固定キューはcontrol 2 frame、Graph/high 2 frame、normal 2 frame、POT 4 frame（最大payload 520 bytes、1 frame 540 bytes）で、ACK・ERROR・HELLO_ACK・Graph frameをPOTより先に返します。
 POTはsource indexごとに最新値へcoalesceし、満杯時は最古のPOTを破棄します。
 CRC不一致・header/length不正・不完全frameはRubyへ渡しません。
-このキューの固定領域は約6 KiBで、POT drop・CRC reject・coalesce counterを`PartchXiao.frame_dropped`、`PartchXiao.frame_crc_rejected`、`PartchXiao.frame_coalesced`から確認できます。
+このキューの固定領域は約6 KiBで、POT drop・CRC reject・malformed header reject・magic検出・coalesce counterを`PartchXiao.frame_dropped`、`PartchXiao.frame_crc_rejected`、`PartchXiao.frame_malformed_rejected`、`PartchXiao.frame_magic_seen`、`PartchXiao.frame_coalesced`から確認できます。
+起動後に受信した先頭16バイトは、追加の確保なしに`PartchXiao.rx_probe_size`と`PartchXiao.rx_probe_byte(index)`で診断できます。
 
 ## ビルドと書き込み
 
@@ -38,8 +41,15 @@ mise run xiao:test
 mise run xiao:flash
 ```
 
+XIAO RP2350では、追加SRAMを使う396 KiBのmrubyヒープで専用UF2を生成します。
+
+```sh
+mise run xiao-rp2350:build
+mise run xiao-rp2350:flash
+```
+
 書き込み前に XIAO を BOOTSEL モードへ入れてください。
-実機の USB CDC REPL と Seed3 UART の接続確認は Task 8 のエンドツーエンド検証に含めます。
+実機のUSB CDC REPLとSeed3 UARTの接続確認は、ビルドとは別の実機Gateとして行います。
 
 ## Task 7 の境界
 

@@ -1,5 +1,8 @@
 firmware/build/
 firmware/build-*/
+build/
+firmware-seed3/build/
+firmware-seed3/tests/build/
 *.uf2
 *.elf
 *.bin

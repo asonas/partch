@@ -10,9 +10,6 @@ DSP_TEST_BINARY := $(BUILD_DIR)/dsp_state_test
 GRAPH_ENGINE_TEST_BINARY := $(BUILD_DIR)/graph_engine_test
 PARAMETER_SMOOTHER_TEST_BINARY := $(BUILD_DIR)/parameter_smoother_test
 LINK_AUDIO_BRIDGE_TEST_BINARY := $(BUILD_DIR)/link_audio_bridge_test
-CONTROL_TRANSACTION_TEST_BINARY := $(BUILD_DIR)/control_transaction_test
-SOURCE_HISTORY_TEST_BINARY := $(BUILD_DIR)/source_history_test
-MRUBYC_RUNTIME_POLICY_TEST_BINARY := $(BUILD_DIR)/mrubyc_runtime_policy_test
 GRAPH_IR_TEST_BINARY := $(BUILD_DIR)/graph_ir_test
 LINK_FRAME_TEST_BINARY := $(BUILD_DIR)/link_frame_test
 LINK_SESSION_TEST_BINARY := $(BUILD_DIR)/link_session_test
@@ -21,6 +18,9 @@ MIDI_INPUT_TEST_BINARY := $(BUILD_DIR)/midi_input_test
 STATUS_INDICATOR_TEST_BINARY := $(BUILD_DIR)/status_indicator_test
 GRAPH_STORE_TEST_BINARY := $(BUILD_DIR)/graph_store_test
 GRAPH_BOOT_TEST_BINARY := $(BUILD_DIR)/graph_boot_test
+QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY := $(BUILD_DIR)/qspi_graph_storage_device_test
+UART_DIAGNOSTIC_TEST_BINARY := $(BUILD_DIR)/uart_diagnostic_test
+SPSC_BYTE_QUEUE_TEST_BINARY := $(BUILD_DIR)/spsc_byte_queue_test
 DSP_TEST_SOURCES := dsp_state_test.cpp \
 	../src/audio/dsp_engine.cpp \
 	../src/audio/graph_engine.cpp \
@@ -36,11 +36,6 @@ LINK_AUDIO_BRIDGE_TEST_SOURCES := link_audio_bridge_test.cpp \
 	../src/audio/graph_engine.cpp ../src/link/link_frame.cpp \
 	../src/link/link_session.cpp ../src/graph/graph_ir.cpp \
 	../src/checksum/crc32.cpp
-CONTROL_TRANSACTION_TEST_SOURCES := control_transaction_test.cpp \
-	../src/runtime/control_transaction.cpp
-SOURCE_HISTORY_TEST_SOURCES := source_history_test.cpp \
-	../src/runtime/source_history.cpp
-MRUBYC_RUNTIME_POLICY_TEST_SOURCES := mrubyc_runtime_policy_test.cpp
 GRAPH_IR_TEST_SOURCES := graph_ir_test.cpp ../src/graph/graph_ir.cpp \
 	../src/checksum/crc32.cpp
 LINK_FRAME_TEST_SOURCES := link_frame_test.cpp ../src/link/link_frame.cpp \
@@ -59,10 +54,15 @@ GRAPH_STORE_TEST_SOURCES := graph_store_test.cpp \
 GRAPH_BOOT_TEST_SOURCES := graph_boot_test.cpp \
 	../src/storage/graph_boot.cpp ../src/storage/graph_store.cpp \
 	../src/graph/graph_ir.cpp ../src/checksum/crc32.cpp
+QSPI_GRAPH_STORAGE_DEVICE_TEST_SOURCES := qspi_graph_storage_device_test.cpp \
+	../src/platform/qspi_graph_storage_device.cpp
+UART_DIAGNOSTIC_TEST_SOURCES := uart_diagnostic_test.cpp
+SPSC_BYTE_QUEUE_TEST_SOURCES := spsc_byte_queue_test.cpp
 
 .PHONY: test dsp_state_test graph_ir_test graph_engine_test parameter_smoother_test \
 	link_audio_bridge_test link_frame_test link_session_test pot_input_test \
-	midi_input_test status_indicator_test graph_store_test graph_boot_test clean
+	midi_input_test status_indicator_test graph_store_test graph_boot_test \
+	qspi_graph_storage_device_test uart_diagnostic_test spsc_byte_queue_test clean
 
 dsp_state_test:
 	mkdir -p $(BUILD_DIR)
@@ -130,6 +130,24 @@ graph_boot_test:
 		-o $(GRAPH_BOOT_TEST_BINARY)
 	$(GRAPH_BOOT_TEST_BINARY)
 
+qspi_graph_storage_device_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(QSPI_GRAPH_STORAGE_DEVICE_TEST_SOURCES) \
+		-o $(QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY)
+	$(QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY)
+
+uart_diagnostic_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(UART_DIAGNOSTIC_TEST_SOURCES) \
+		-o $(UART_DIAGNOSTIC_TEST_BINARY)
+	$(UART_DIAGNOSTIC_TEST_BINARY)
+
+spsc_byte_queue_test:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(SPSC_BYTE_QUEUE_TEST_SOURCES) \
+		-o $(SPSC_BYTE_QUEUE_TEST_BINARY)
+	$(SPSC_BYTE_QUEUE_TEST_BINARY)
+
 test:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) spsc_command_queue_test.cpp -o $(SPSC_TEST_BINARY)
@@ -137,9 +155,6 @@ test:
 	$(CXX) $(DSP_CXXFLAGS) $(GRAPH_ENGINE_TEST_SOURCES) -o $(GRAPH_ENGINE_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(PARAMETER_SMOOTHER_TEST_SOURCES) -o $(PARAMETER_SMOOTHER_TEST_BINARY)
 	$(CXX) $(DSP_CXXFLAGS) $(LINK_AUDIO_BRIDGE_TEST_SOURCES) -o $(LINK_AUDIO_BRIDGE_TEST_BINARY)
-	$(CXX) $(CXXFLAGS) $(CONTROL_TRANSACTION_TEST_SOURCES) -o $(CONTROL_TRANSACTION_TEST_BINARY)
-	$(CXX) $(CXXFLAGS) $(SOURCE_HISTORY_TEST_SOURCES) -o $(SOURCE_HISTORY_TEST_BINARY)
-	$(CXX) $(CXXFLAGS) $(MRUBYC_RUNTIME_POLICY_TEST_SOURCES) -o $(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(GRAPH_IR_TEST_SOURCES) -o $(GRAPH_IR_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(LINK_FRAME_TEST_SOURCES) -o $(LINK_FRAME_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(LINK_SESSION_TEST_SOURCES) -o $(LINK_SESSION_TEST_BINARY)
@@ -148,14 +163,14 @@ test:
 	$(CXX) $(CXXFLAGS) $(STATUS_INDICATOR_TEST_SOURCES) -o $(STATUS_INDICATOR_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(GRAPH_STORE_TEST_SOURCES) -o $(GRAPH_STORE_TEST_BINARY)
 	$(CXX) $(CXXFLAGS) $(GRAPH_BOOT_TEST_SOURCES) -o $(GRAPH_BOOT_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(QSPI_GRAPH_STORAGE_DEVICE_TEST_SOURCES) -o $(QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(UART_DIAGNOSTIC_TEST_SOURCES) -o $(UART_DIAGNOSTIC_TEST_BINARY)
+	$(CXX) $(CXXFLAGS) $(SPSC_BYTE_QUEUE_TEST_SOURCES) -o $(SPSC_BYTE_QUEUE_TEST_BINARY)
 	$(SPSC_TEST_BINARY)
 	$(DSP_TEST_BINARY)
 	$(GRAPH_ENGINE_TEST_BINARY)
 	$(PARAMETER_SMOOTHER_TEST_BINARY)
 	$(LINK_AUDIO_BRIDGE_TEST_BINARY)
-	$(CONTROL_TRANSACTION_TEST_BINARY)
-	$(SOURCE_HISTORY_TEST_BINARY)
-	$(MRUBYC_RUNTIME_POLICY_TEST_BINARY)
 	$(GRAPH_IR_TEST_BINARY)
 	$(LINK_FRAME_TEST_BINARY)
 	$(LINK_SESSION_TEST_BINARY)
@@ -164,15 +179,17 @@ test:
 	$(STATUS_INDICATOR_TEST_BINARY)
 	$(GRAPH_STORE_TEST_BINARY)
 	$(GRAPH_BOOT_TEST_BINARY)
+	$(QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY)
+	$(UART_DIAGNOSTIC_TEST_BINARY)
+	$(SPSC_BYTE_QUEUE_TEST_BINARY)
 
 clean:
 	rm -f $(SPSC_TEST_BINARY) $(DSP_TEST_BINARY) \
-		$(GRAPH_ENGINE_TEST_BINARY) $(PARAMETER_SMOOTHER_TEST_BINARY) \
+	$(GRAPH_ENGINE_TEST_BINARY) $(PARAMETER_SMOOTHER_TEST_BINARY) \
 		$(LINK_AUDIO_BRIDGE_TEST_BINARY) \
-		$(CONTROL_TRANSACTION_TEST_BINARY) $(SOURCE_HISTORY_TEST_BINARY) \
-		$(MRUBYC_RUNTIME_POLICY_TEST_BINARY) \
 		$(GRAPH_IR_TEST_BINARY) \
 		$(LINK_FRAME_TEST_BINARY) $(LINK_SESSION_TEST_BINARY) \
 		$(POT_INPUT_TEST_BINARY) $(MIDI_INPUT_TEST_BINARY) \
 		$(STATUS_INDICATOR_TEST_BINARY) $(GRAPH_STORE_TEST_BINARY) \
-		$(GRAPH_BOOT_TEST_BINARY)
+		$(GRAPH_BOOT_TEST_BINARY) $(QSPI_GRAPH_STORAGE_DEVICE_TEST_BINARY) \
+		$(UART_DIAGNOSTIC_TEST_BINARY) $(SPSC_BYTE_QUEUE_TEST_BINARY)

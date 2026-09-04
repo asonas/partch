@@ -1,15 +1,12 @@
 #pragma once
 
-#include "storage/bytecode_store.h"
+#include "storage/graph_storage_device.h"
 
 #include <cstddef>
 #include <cstdint>
 
 namespace partch::storage {
 
-constexpr std::uint32_t kGraphSlotAOffset = 0x7a0000;
-constexpr std::uint32_t kGraphSlotBOffset = 0x7b0000;
-constexpr std::size_t kGraphSlotSize = 0x10000;
 constexpr std::size_t kInvalidGraphSlot = 2;
 constexpr std::size_t kGraphHeaderBytes = 28;
 constexpr std::size_t kMaxStoredGraphBytes = 32 * 1024;
@@ -39,7 +36,7 @@ struct GraphSlotMetadata {
 
 class GraphStore {
  public:
-  explicit GraphStore(BytecodeDevice& device) : device_(device) {}
+  explicit GraphStore(GraphStorageDevice& device) : device_(device) {}
 
   GraphStoreStatus inspect(GraphSlotMetadata* current);
   GraphStoreStatus inspect(GraphSlotMetadata* current,
@@ -50,7 +47,7 @@ class GraphStore {
                         std::size_t* loaded_size);
 
  private:
-  BytecodeDevice& device_;
+  GraphStorageDevice& device_;
 };
 
 }  // namespace partch::storage

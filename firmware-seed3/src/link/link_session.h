@@ -19,6 +19,8 @@ class LinkSession {
   using NoteCallback = void (*)(void*, const NoteEventPayload&);
   using PotCallback = void (*)(void*, const PotEventPayload&);
   using MidiCallback = void (*)(void*, const MidiEventPayload&);
+  using GraphPersistCallback = GraphPersistResult (*)(
+      void*, const std::uint8_t*, std::size_t, std::uint32_t);
   using TransferCallback = void (*)(void*, std::uint32_t, bool);
 
   LinkSession(WriteCallback write = nullptr, void* write_context = nullptr,
@@ -37,6 +39,8 @@ class LinkSession {
                            NoteCallback note, void* note_context,
                            PotCallback pot, void* pot_context,
                            MidiCallback midi, void* midi_context);
+  void set_graph_persist_callback(GraphPersistCallback callback,
+                                  void* context);
   void set_transfer_callback(TransferCallback callback, void* context);
   void set_graph_metadata(std::uint32_t active_generation,
                           std::uint32_t active_crc32,
@@ -72,11 +76,13 @@ class LinkSession {
   bool send_reply(MessageType type, std::uint32_t sequence,
                   const std::uint8_t* payload, std::size_t payload_size);
   bool send_ack(std::uint32_t sequence, AckStatus status, std::uint8_t detail);
-  bool send_error(std::uint32_t sequence, ErrorCode code);
+  bool send_error(std::uint32_t sequence, ErrorCode code,
+                  std::uint8_t detail = 0);
   bool send_hello_ack(std::uint32_t sequence);
   bool send_raw_frame(MessageType type, std::uint32_t sequence,
                       const std::uint8_t* payload, std::size_t payload_size);
-  bool reject(std::uint32_t sequence, ErrorCode code, LinkState state);
+  bool reject(std::uint32_t sequence, ErrorCode code, LinkState state,
+              std::uint8_t detail = 0);
   bool is_duplicate(const Frame& frame, RecentRequest* recent) const;
   void remember(const Frame& frame, AckStatus status, std::uint8_t detail);
   void clear_staging();
@@ -94,6 +100,8 @@ class LinkSession {
   void* pot_context_ = nullptr;
   MidiCallback midi_callback_ = nullptr;
   void* midi_context_ = nullptr;
+  GraphPersistCallback graph_persist_callback_ = nullptr;
+  void* graph_persist_context_ = nullptr;
   TransferCallback transfer_callback_ = nullptr;
   void* transfer_context_ = nullptr;
 

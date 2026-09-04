@@ -1,13 +1,18 @@
 # frozen_string_literal: true
 
-require "partch/graph"
-require "partch/link"
+embedded_mruby = %w[mruby mruby\/c].include?(RUBY_ENGINE)
+unless embedded_mruby
+  require "partch/graph"
+  require "partch/link"
+end
 
-begin
-  require "partch_xiao"
-rescue LoadError
-  # Host tests and a disconnected REPL use the same Ruby surface without the
-  # RP2040 native transport being present.
+unless embedded_mruby
+  begin
+    require "partch_xiao"
+  rescue LoadError
+    # Host tests and a disconnected REPL use the same Ruby surface without the
+    # RP2040 native transport being present.
+  end
 end
 
 module Partch
@@ -89,6 +94,28 @@ module Partch
 
     def status
       Link.status
+    end
+
+    def link_diagnostics
+      Link.diagnostics
+    end
+
+    def diag
+      poll_result = begin
+        poll
+      rescue StandardError
+        false
+      end
+      error = last_error
+      link = link_diagnostics
+      {
+        poll: poll_result,
+        connected: connected?,
+        status: status,
+        link: link,
+        protocol_error: link[:last_error_message],
+        last_error: error && {class: error.class.to_s, message: error.message}
+      }
     end
 
     def connected?

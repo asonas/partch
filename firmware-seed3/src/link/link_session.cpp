@@ -38,6 +38,12 @@ void LinkSession::set_event_callbacks(
   midi_context_ = midi_context;
 }
 
+void LinkSession::set_graph_persist_callback(GraphPersistCallback callback,
+                                              void* context) {
+  graph_persist_callback_ = callback;
+  graph_persist_context_ = context;
+}
+
 void LinkSession::set_transfer_callback(TransferCallback callback,
                                         void* context) {
   transfer_callback_ = callback;
@@ -80,9 +86,10 @@ bool LinkSession::send_ack(std::uint32_t sequence, AckStatus status,
   return send_reply(MessageType::Ack, sequence, payload.data(), payload.size());
 }
 
-bool LinkSession::send_error(std::uint32_t sequence, ErrorCode code) {
+bool LinkSession::send_error(std::uint32_t sequence, ErrorCode code,
+                             std::uint8_t detail) {
   std::array<std::uint8_t, kErrorPayloadBytes> payload{};
-  if (!encode_error({code, 0}, payload.data(), payload.size())) return false;
+  if (!encode_error({code, detail}, payload.data(), payload.size())) return false;
   return send_reply(MessageType::Error, sequence, payload.data(), payload.size());
 }
 
@@ -115,10 +122,10 @@ void LinkSession::remember(const Frame& frame, AckStatus status,
 }
 
 bool LinkSession::reject(std::uint32_t sequence, ErrorCode code,
-                         LinkState state) {
+                         LinkState state, std::uint8_t detail) {
   clear_staging();
   state_ = state;
-  return send_error(sequence, code) && false;
+  return send_error(sequence, code, detail) && false;
 }
 
 void LinkSession::clear_staging() {
@@ -138,11 +145,16 @@ bool LinkSession::handle_hello(const Frame& frame, std::uint32_t now_ms) {
     return reject(frame.sequence, ErrorCode::InvalidPayload,
                   LinkState::ProtocolError);
   }
+  state_ = LinkState::RunningConnected;
   heartbeat_seen_ = true;
   last_heartbeat_ms_ = now_ms;
-  state_ = LinkState::RunningConnected;
+  if (!send_hello_ack(frame.sequence)) {
+    state_ = LinkState::RunningXiaoOffline;
+    heartbeat_seen_ = false;
+    return false;
+  }
   remember(frame, AckStatus::Ok, 0);
-  return send_hello_ack(frame.sequence);
+  return true;
 }
 
 bool LinkSession::handle_heartbeat(const Frame& frame, std::uint32_t now_ms) {
@@ -241,6 +253,23 @@ bool LinkSession::handle_graph_commit(const Frame& frame) {
   if (validated.status != graph::GraphValidationStatus::Ok) {
     return reject(frame.sequence, ErrorCode::GraphInvalid,
                   LinkState::GraphError);
+  }
+
+  if (staging_mode_ == GraphMode::Install) {
+    const GraphPersistResult persist_result =
+        graph_persist_callback_ == nullptr
+            ? GraphPersistResult::StorageError
+            : graph_persist_callback_(graph_persist_context_, staging_.data(),
+                                      staged_bytes_, staging_generation_);
+    if (persist_result != GraphPersistResult::Ok) {
+      return reject(frame.sequence, ErrorCode::GraphRejected,
+                    LinkState::StorageError,
+                    static_cast<std::uint8_t>(persist_result));
+    }
+  }
+  if (staging_mode_ == GraphMode::Install) {
+    persisted_generation_ = staging_generation_;
+    persisted_crc32_ = staging_crc32_;
   }
 
   if (graph_ready_ != nullptr &&

@@ -10,7 +10,11 @@ module PartchSeed3
 
   class BytecodeError < StandardError; end
   class CompilerNotFound < BytecodeError; end
-  class CompilationError < BytecodeError; end
+  class CompilationError < BytecodeError
+    def incomplete?
+      message.match?(/unexpected end-of-input|expected an [`']?end\b.*close/i)
+    end
+  end
   class BytecodeVersionError < BytecodeError; end
   class PayloadTooLarge < BytecodeError; end
 

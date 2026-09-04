@@ -2,10 +2,23 @@
 
 Rubyで書いて、マイコンで鳴らす分散モジュラーシンセサイザー。
 
+## Basic Oscillator v5.1 firmware
+
+- 対象ハードウェア: Basic Oscillator v5基板。v5.1はファームウェアのリリース名であり、基板リビジョンではない。
+- XIAO RP2350: PicoRuby/R2P2でRuby DSLを実行し、Graph IRを生成してSeed3へ送る制御プレーン。
+- Daisy Seed3: C++17とlibDaisy/DaisySPでGraph IRを実行するネイティブ音声プレーン。Seed3上ではRuby VMを実行しない。
+- XIAOとSeed3の接続: Seed3 USART3（D1=RX、D2=TX）とXIAO UART0（D7=RX、D6=TX）を接続する。
+- Seed3の書き込み: `BOOT_NONE`と標準`STM32H750IB_flash.lds`を使い、通常の内蔵Flash DFUで書き込む。
+- Seed3のQSPI: ファームウェア実行領域ではなく、明示的なGraph `install!`の二世代永続化に限定する。将来のサンプル音声等は別アセット機能として設計する。
+
+構成、ビルド、実機Gateは`docs/modules/basic-oscillator-v5-1-firmware.md`を参照する。
+
+ルートの`firmware/`と以下のRP2040単体向け説明は、初期PoCおよび互換構成の記録として残している。
+
 ## プロジェクト概要
 
 - ターゲットボード: Xiao RP2040（デフォルト）、Raspberry Pi Pico
-- 言語: C（オーディオエンジン）+ mruby/c（DSL層、統合作業中）
+- 言語: XIAO側PicoRuby/mruby/c（DSL層）+ Seed3側C++17（オーディオエンジン）
 - オーディオコーデック: SparkFun WM8960 Audio Codec Breakout（24MHz水晶搭載）
 - SDK: pico-sdk
 

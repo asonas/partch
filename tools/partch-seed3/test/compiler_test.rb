@@ -77,6 +77,15 @@ class CompilerTest < Minitest::Test
     end
   end
 
+  def test_identifies_an_incomplete_ruby_block
+    error = PartchSeed3::CompilationError.new(
+      "source.rb:1:8: syntax error, unexpected end-of-input\n" \
+      "source.rb:1:1: syntax error, expected an `end` to close the conditional clause"
+    )
+
+    assert error.incomplete?
+  end
+
   def test_passes_source_path_as_an_argument_not_shell_code
     Dir.mktmpdir("partch-seed3-compiler-test") do |directory|
       marker_path = File.join(directory, "shell-marker")

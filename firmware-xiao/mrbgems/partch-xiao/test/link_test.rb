@@ -8,21 +8,31 @@ class LinkTest < Minitest::Test
   class FakeTransport
     attr_reader :writes
 
-    attr_accessor :ack, :heartbeat_ack, :ack_status
+    attr_accessor :ack, :heartbeat_ack, :ack_status, :error_type,
+                  :error_detail, :raise_on_abort
 
-    def initialize(ack: true, heartbeat_ack: ack, ack_status: 0)
+    def initialize(ack: true, heartbeat_ack: ack, ack_status: 0,
+                   error_type: nil, error_detail: 0, raise_on_abort: false,
+                   graph_commit_ack_delay: 0)
       @ack = ack
       @heartbeat_ack = heartbeat_ack
       @ack_status = ack_status
+      @error_type = error_type
+      @error_detail = error_detail
+      @raise_on_abort = raise_on_abort
+      @graph_commit_ack_delay = graph_commit_ack_delay
+      @delayed_read = nil
       @writes = []
       @reads = []
     end
 
     def write(bytes)
+      type = bytes.getbyte(5)
+      raise RuntimeError if type == Partch::Link::GRAPH_ABORT && @raise_on_abort
+
       @writes << bytes
       return bytes.bytesize unless @ack
 
-      type = bytes.getbyte(5)
       sequence = bytes.byteslice(8, 4).unpack1("V")
       if type == Partch::Link::HELLO
         payload = [1, 0, 1, 0, 0, 0, 3].pack("V2C4V")
@@ -30,15 +40,30 @@ class LinkTest < Minitest::Test
       elsif type == Partch::Link::HEARTBEAT && @heartbeat_ack
         payload = [sequence, @ack_status, 0].pack("VCCx2")
         @reads << frame(Partch::Link::ACK, sequence, payload)
+      elsif type == @error_type
+        payload = [8, @error_detail, 0, 0].pack("C4")
+        @reads << frame(Partch::Link::ERROR, sequence, payload)
       elsif type != Partch::Link::HELLO_ACK &&
             type != Partch::Link::HEARTBEAT && @ack
         payload = [sequence, @ack_status, 0].pack("VCCx2")
-        @reads << frame(Partch::Link::ACK, sequence, payload)
+        ack_frame = frame(Partch::Link::ACK, sequence, payload)
+        if type == Partch::Link::GRAPH_COMMIT &&
+           @graph_commit_ack_delay > 0
+          @delayed_read = [Process.clock_gettime(Process::CLOCK_MONOTONIC) +
+                           @graph_commit_ack_delay, ack_frame]
+        else
+          @reads << ack_frame
+        end
       end
       bytes.bytesize
     end
 
     def read_nonblock(_bytes)
+      if @delayed_read &&
+         Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @delayed_read[0]
+        @reads << @delayed_read[1]
+        @delayed_read = nil
+      end
       return nil if @reads.empty?
 
       @reads.shift
@@ -68,8 +93,40 @@ class LinkTest < Minitest::Test
     end
   end
 
+  class InvalidFrameTransport < EofTransport
+    def read_nonblock(_bytes)
+      "not a PTCH frame".b
+    end
+  end
+
   def setup
     Partch::Link.configure(nil)
+  end
+
+  def test_monotonic_time_falls_back_when_process_is_unavailable
+    process_module = Object.const_get(:Process)
+    Object.send(:remove_const, :Process)
+
+    assert_kind_of Integer, Partch::Link.send(:monotonic_time)
+  ensure
+    Object.const_set(:Process, process_module) if process_module
+  end
+
+  def test_monotonic_time_uses_machine_board_millis_when_available
+    machine_module = nil
+    if Object.const_defined?(:Machine, false)
+      machine_module = Object.const_get(:Machine)
+      Object.send(:remove_const, :Machine)
+    end
+
+    machine = Module.new
+    machine.define_singleton_method(:board_millis) { 1234 }
+    Object.const_set(:Machine, machine)
+
+    assert_equal 1234, Partch::Link.send(:monotonic_time)
+  ensure
+    Object.send(:remove_const, :Machine) if Object.const_defined?(:Machine, false)
+    Object.const_set(:Machine, machine_module) if machine_module
   end
 
   def test_poll_handshakes_without_blocking_when_uart_is_absent
@@ -90,6 +147,8 @@ class LinkTest < Minitest::Test
     assert_equal 1, Partch::Link.status.fetch(:active_generation)
     assert_equal 1, transport.writes.length
     assert_equal Partch::Link::HELLO, transport.writes.first.getbyte(5)
+    assert_equal 1, Partch::Link.diagnostics.fetch(:hello_sent)
+    assert_equal 1, Partch::Link.diagnostics.fetch(:hello_ack_received)
 
     sleep 0.101
     assert_equal true, Partch::Link.poll
@@ -117,6 +176,28 @@ class LinkTest < Minitest::Test
       wire.getbyte(5) == Partch::Link::GRAPH_DATA
     end
     assert_equal [540, 540, 29], data_writes.map(&:bytesize)
+  end
+
+  def test_install_waits_longer_for_graph_persistence
+    transport = FakeTransport.new(graph_commit_ack_delay: 0.15)
+    Partch::Link.configure(transport)
+    Partch::Link.poll
+    bytes = "g".b * 32
+    bytes.setbyte(8, 1)
+    graph = Struct.new(:bytes) { def to_graph_ir = bytes }.new(bytes)
+
+    assert Partch::Link.send_graph(graph, :install)
+    assert_equal true, Partch::Link.connected?
+  end
+
+  def test_poll_does_not_start_a_heartbeat_while_a_request_is_pending
+    transport = FakeTransport.new
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+    Partch::Link.instance_variable_set(:@waiting_sequence, 42)
+
+    assert Partch::Link.poll
+    assert_empty transport.writes
   end
 
   def test_sends_parameter_and_note_events
@@ -148,8 +229,12 @@ class LinkTest < Minitest::Test
     Partch::Link.configure(transport)
     Partch::Link.instance_variable_set(:@connected, true)
 
-    assert_raises(Partch::LinkError) { Partch::Link.send_param(1, 2, 3.0) }
+    error = assert_raises(Partch::LinkError) do
+      Partch::Link.send_param(1, 2, 3.0)
+    end
     assert_equal 3, transport.writes.length
+    assert_equal error.message,
+                 Partch::Link.diagnostics.fetch(:last_error_message)
   end
 
   def test_duplicate_ack_is_successful
@@ -159,6 +244,36 @@ class LinkTest < Minitest::Test
 
     assert Partch::Link.send_param(1, 2, 3.0)
     assert_equal true, Partch::Link.connected?
+  end
+
+  def test_seed3_error_reports_code_and_detail
+    error = assert_raises(Partch::LinkError) do
+      Partch::Link.send(:handle_frame, Partch::Link::ERROR, 7,
+                        [1, 2, 0, 0].pack("C4"))
+    end
+
+    assert_equal "Seed3 error sequence=7 code=1 detail=2", error.message
+    assert_equal error.message,
+                 Partch::Link.diagnostics.fetch(:last_error_message)
+  end
+
+  def test_graph_abort_failure_does_not_mask_seed3_storage_error
+    transport = FakeTransport.new(
+      error_type: Partch::Link::GRAPH_COMMIT,
+      error_detail: 2,
+      raise_on_abort: true
+    )
+    Partch::Link.configure(transport)
+    Partch::Link.poll
+    bytes = "g".b * 32
+    bytes.setbyte(8, 1)
+    graph = Struct.new(:bytes) { def to_graph_ir = bytes }.new(bytes)
+
+    error = assert_raises(Partch::LinkError) do
+      Partch::Link.send_graph(graph, :install)
+    end
+
+    assert_match(/code=8 detail=2/, error.message)
   end
 
   def test_timeout_marks_link_disconnected_and_hello_ack_reconnects
@@ -213,6 +328,36 @@ class LinkTest < Minitest::Test
     assert_raises(Partch::LinkError) { Partch::Link.send_param(1, 2, 3.0) }
     assert_equal false, Partch::Link.connected?
     assert_equal :running_xiao_offline, Partch::Link.status.fetch(:state)
+  end
+
+  def test_eof_is_not_masked_when_io_wait_readable_is_unavailable
+    wait_readable = IO.const_get(:WaitReadable)
+    IO.send(:remove_const, :WaitReadable)
+    transport = EofTransport.new
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+
+    error = assert_raises(Partch::LinkError) do
+      Partch::Link.send_param(1, 2, 3.0)
+    end
+    assert_equal "UART disconnected", error.message
+  ensure
+    IO.const_set(:WaitReadable, wait_readable) if wait_readable
+  end
+
+  def test_invalid_frame_is_not_masked_when_eof_error_is_unavailable
+    eof_error = Object.const_get(:EOFError)
+    Object.send(:remove_const, :EOFError)
+    transport = InvalidFrameTransport.new
+    Partch::Link.configure(transport)
+    Partch::Link.instance_variable_set(:@connected, true)
+
+    error = assert_raises(Partch::LinkError) do
+      Partch::Link.send_param(1, 2, 3.0)
+    end
+    assert_equal "invalid UART frame header", error.message
+  ensure
+    Object.const_set(:EOFError, eof_error) if eof_error
   end
 
   def test_eof_during_graph_transfer_raises_and_sends_graph_abort

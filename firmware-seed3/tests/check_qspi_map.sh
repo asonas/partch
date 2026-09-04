@@ -2,6 +2,10 @@
 
 set -eu
 
+# Keep this historical filename as a compatibility entry point for the old
+# handoff commands.  The check now verifies the standard BOOT_NONE/internal
+# Flash map; QSPI is not an application execution region anymore.
+
 if [ "$#" -ne 1 ]; then
   echo "usage: $0 <linker-map>" >&2
   exit 2
@@ -9,7 +13,7 @@ fi
 
 map_path=$1
 if [ ! -r "$map_path" ]; then
-  echo "map file is not readable: $map_path" >&2
+  echo "native map check: map is not readable: $map_path" >&2
   exit 2
 fi
 
@@ -21,9 +25,7 @@ function hex_value(value,    i, digit, result, digits, position) {
   for (i = 1; i <= length(value); i++) {
     digit = tolower(substr(value, i, 1))
     position = index(digits, digit)
-    if (position == 0) {
-      return -1
-    }
+    if (position == 0) return -1
     result = result * 16 + position - 1
   }
   return result
@@ -33,150 +35,89 @@ function is_hex(value) {
   return value ~ /^0x[0-9a-fA-F]+$/
 }
 
-function is_internal_executable_ram(address) {
-  return (address >= hex_value("0x00000000") && address < hex_value("0x00010000")) ||
-         (address >= hex_value("0x20000000") && address < hex_value("0x20020000")) ||
-         (address >= hex_value("0x24000000") && address < hex_value("0x24080000")) ||
-         (address >= hex_value("0x30000000") && address < hex_value("0x30048000")) ||
-         (address >= hex_value("0x38000000") && address < hex_value("0x38010000"))
+function report(message) {
+  print "native map check: " message > "/dev/stderr"
+  failed = 1
 }
 
-function is_maintenance_writer(symbol_line) {
-  return symbol_line ~ /QspiWriterRam|qspi_writer|BytecodeStore|qspi_bytecode/
-}
-
-# Task 1 links only the native audio application, so no writer symbol exists
-# yet. Keep validating any matching symbol that appears; Task 7 will make the
-# writer entry point and its transitive call graph mandatory.
-
-function report_section(message, name, start, end) {
-  printf "map check: %s: %s [0x%08x, 0x%08x)\n", message, name, start, end > "/dev/stderr"
+function check_flash_range(name, start, size,    finish) {
+  finish = start + size
+  if (start < flash_start || finish > flash_end) {
+    report(name " is outside internal Flash: [0x" sprintf("%08x", start) ", 0x" sprintf("%08x", finish) ")")
+  }
 }
 
 BEGIN {
-  qspi_origin = hex_value("0x90040000")
-  reserved_start = hex_value("0x907a0000")
-  reserved_end = hex_value("0x907c0000")
+  flash_start = hex_value("0x08000000")
+  flash_length = hex_value("0x00020000")
+  flash_end = flash_start + flash_length
+  in_memory_config = 0
   in_memory_map = 0
+  flash_seen = 0
+  vector_seen = 0
   text_seen = 0
-  section_violation = 0
-  callback_seen = 0
-  callback_violation = 0
-  writer_seen = 0
-  writer_violation = 0
+  data_seen = 0
+  failed = 0
+}
+
+/^Memory Configuration$/ {
+  in_memory_config = 1
+  next
 }
 
 /^Linker script and memory map$/ {
+  in_memory_config = 0
   in_memory_map = 1
   next
 }
 
-in_memory_map && $1 == ".text" && is_hex($2) && is_hex($3) && !text_seen && hex_value($3) > 0 {
+in_memory_config && $1 == "FLASH" && is_hex($2) && is_hex($3) {
+  origin = hex_value($2)
+  region_length = hex_value($3)
+  flash_seen = 1
+  if (origin != flash_start || region_length != flash_length) {
+    report("FLASH is not the standard 128 KiB internal region")
+  }
+  next
+}
+
+in_memory_map && $1 == ".isr_vector" && is_hex($2) && is_hex($3) {
+  vector_seen = 1
+  start = hex_value($2)
+  size = hex_value($3)
+  if (start != flash_start) report(".isr_vector does not start at 0x08000000")
+  check_flash_range(".isr_vector", start, size)
+  next
+}
+
+in_memory_map && $1 == ".text" && is_hex($2) && is_hex($3) {
   text_seen = 1
-  text_start = hex_value($2)
-}
-
-in_memory_map && $1 ~ /^\./ && is_hex($2) && is_hex($3) {
-  section_start = hex_value($2)
-  section_size = hex_value($3)
-  section_end = section_start + section_size
-  if (section_size > 0 && section_start >= qspi_origin &&
-      section_start < reserved_end &&
-      section_end > reserved_start) {
-    section_violation = 1
-    report_section("allocated section reaches the bytecode-slot boundary", $1, section_start, section_end)
-  }
-  if (section_size > 0 && section_start < reserved_end && section_end > reserved_start) {
-    section_violation = 1
-    report_section("allocated section overlaps the reserved bytecode slots", $1, section_start, section_end)
-  }
-}
-
-in_memory_map && $1 ~ /^\.text/ && $0 ~ /AudioCallback|audio_callback/ {
-  pending_callback = 1
+  check_flash_range(".text", hex_value($2), hex_value($3))
   next
 }
 
-in_memory_map && $1 ~ /^\.text/ &&
-  is_maintenance_writer($0) && $0 ~ /[Ww]rite|[Ee]rase/ {
-  pending_writer = 1
+in_memory_map && $1 == ".data" && is_hex($2) && is_hex($3) {
+  data_seen = 1
+  for (field = 4; field <= NF - 1; field++) {
+    if ($field == "load" && $(field + 1) == "address" && is_hex($(field + 2))) {
+      check_flash_range(".data load image", hex_value($(field + 2)), hex_value($3))
+      break
+    }
+  }
   next
 }
 
-in_memory_map && $1 == ".sram_text" && is_hex($2) && is_hex($3) && $3 != "0x0" {
-  callback_seen = 1
-  callback_address = hex_value($2)
-  if (!is_internal_executable_ram(callback_address)) {
-    callback_violation = 1
-    printf "map check: audio callback is not in internal executable RAM: 0x%08x\n", callback_address > "/dev/stderr"
-  }
-}
-
-in_memory_map && pending_callback && $1 ~ /^0x[0-9a-fA-F]+$/ {
-  callback_seen = 1
-  callback_address = hex_value($1)
-  if (!is_internal_executable_ram(callback_address)) {
-    callback_violation = 1
-    printf "map check: audio callback is not in internal executable RAM: 0x%08x\n", callback_address > "/dev/stderr"
-  }
-  pending_callback = 0
-}
-
-in_memory_map && pending_writer && $1 ~ /^0x[0-9a-fA-F]+$/ {
-  writer_seen = 1
-  writer_address = hex_value($1)
-  if (!is_internal_executable_ram(writer_address)) {
-    writer_violation = 1
-    printf "map check: QSPI writer symbol is not in internal executable RAM: 0x%08x\n", writer_address > "/dev/stderr"
-  }
-  pending_writer = 0
-}
-
-in_memory_map && $1 ~ /^0x[0-9a-fA-F]+$/ {
-  symbol_address = hex_value($1)
-  symbol_line = $0
-  if (symbol_line ~ /AudioCallback|audio_callback/) {
-    callback_seen = 1
-    if (!is_internal_executable_ram(symbol_address)) {
-      callback_violation = 1
-      printf "map check: audio callback is not in internal executable RAM: 0x%08x\n", symbol_address > "/dev/stderr"
-    }
-  }
-  if (is_maintenance_writer(symbol_line) &&
-      (symbol_line ~ /[Ww]rite|[Ee]rase/)) {
-    writer_seen = 1
-    if (!is_internal_executable_ram(symbol_address)) {
-      writer_violation = 1
-      printf "map check: QSPI writer symbol is not in internal executable RAM: 0x%08x %s\n", symbol_address, symbol_line > "/dev/stderr"
-    }
-  }
+in_memory_map && ($1 == ".sram_text" || $1 == ".qspiflash_text" || $1 == ".qspiflash_data") &&
+  is_hex($2) && is_hex($3) && hex_value($3) > 0 {
+  report($1 " must not contain code or data in the BOOT_NONE build")
 }
 
 END {
-  failed = 0
-  if (!text_seen) {
-    print "map check: .text output section was not found" > "/dev/stderr"
-    failed = 1
-  } else if (text_start < qspi_origin) {
-    printf "map check: .text starts below QSPI application origin: 0x%08x\n", text_start > "/dev/stderr"
-    failed = 1
-  }
-  if (section_violation) {
-    failed = 1
-  }
-  if (!callback_seen) {
-    print "map check: audio callback symbol was not found" > "/dev/stderr"
-    failed = 1
-  }
-  if (callback_violation) {
-    failed = 1
-  }
-  if (writer_violation) {
-    failed = 1
-  }
-  if (!failed) {
-    print "map check: PASS"
-  }
+  if (!flash_seen) report("FLASH memory region was not found")
+  if (!vector_seen) report(".isr_vector output section was not found")
+  if (!text_seen) report(".text output section was not found")
+  if (!data_seen) report(".data output section was not found")
+  if (!failed) print "native map check: PASS"
   exit failed
 }
 ' "$map_path"

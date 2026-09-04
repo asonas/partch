@@ -126,12 +126,14 @@ QSPI Flashは8 MiBを次のように分割する。
 | オフセット | サイズ | 用途 |
 |---:|---:|---|
 | `0x000000` | `0x040000` | Daisy Bootloader予約領域 |
-| `0x040000` | `0x7A0000` | XIPアプリケーション領域 |
-| `0x7E0000` | `0x010000` | Bytecode Slot A |
-| `0x7F0000` | `0x010000` | Bytecode Slot B |
+| `0x040000` | `0x760000` | XIPアプリケーション領域 |
+| `0x7A0000` | `0x010000` | Bytecode Slot A |
+| `0x7B0000` | `0x010000` | Bytecode Slot B |
+| `0x7C0000` | `0x040000` | Daisy BootloaderのDFUマップ外領域 |
 
 XIPアプリケーションのリンク開始アドレスは`0x90040000`とする。
-カスタムリンカースクリプトはアプリケーション領域の終端を`0x907E0000`に制限し、末尾二スロットへの配置を禁止する。
+実機で確認したDaisy BootloaderのDFUマップは`0x907C0000`を終端とするため、カスタムリンカースクリプトはアプリケーション領域を`0x907A0000`未満に制限し、Slot A/Bへの配置を禁止する。
+8 MiB QSPIのうち`0x907C0000`以降の領域は、確認したDFUセクターマップからは書き込み・読み出しできないため使用しない。
 
 スロットのオフセットはlibDaisyとDaisy Bootloaderが認識する実容量を実機で照合する。
 実容量が8 MiBでない個体は起動時にインストール機能を無効化し、ライブ転送だけを許可する。
@@ -223,10 +225,36 @@ USB CDC上では、バイナリフレームと応答フレームを使用する�
 - `2 Install`：直前に評価成功した同一CRCのバイトコードをQSPIへ保存する。
 - `3 Status`：稼働状態、選択世代、エラー、メモリ使用量を取得する。
 - `4 Ping`：プロトコル互換性と接続を確認する。
+- `5 Reboot`：空のpayloadを受け取り、成功応答の送信完了後にDaisy Bootloaderへソフトウェアリセットする。
 - `128 Response`：要求結果を返す。
 
 Payload lengthは32 KiB以下とする。
 上限超過、CRC不一致、未知のバージョン、未知のメッセージ種別は、VMへ渡す前に拒否する。
+
+`Reboot`は応答を先に送信し、USB送信が成功した場合だけリセットを実行する。
+ホストは成功応答後のUSB切断を想定し、直ちにDaisy BootloaderのQSPI DFUデバイスをポーリングする。
+リセット要求を受信してから実際にリセットするまで、オーディオ処理は通常どおり継続する。
+USBが切断されて応答を送信できない場合は、Seed3をリセットせず稼働状態を維持する。
+
+Response payloadの先頭1バイトは結果コードとする。
+`0`は成功、`1`はプロトコルエラー、`2`はpayload上限超過、`3`はchecksum不一致、`4`はバイトコードバージョン不一致、`5`は評価エラー、`6`は要求値エラー、`7`はビジー、`8`はストレージエラー、`9`は復旧要求を表す。
+
+`Status`が成功した場合のResponse payloadは、結果コードを含む18バイト固定長とする。
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 1 | 結果コード `0` |
+| 1 | 4 | active bytecode CRC-32、little-endian |
+| 5 | 4 | installed generation、little-endian |
+| 9 | 4 | callback overrun count、little-endian |
+| 13 | 4 | free VM memory、little-endian |
+| 17 | 1 | last error code |
+
+ストレージ実装前の`installed generation`と、オーディオ期限計測実装前の`callback overrun count`は`0`を返す。
+
+`LoadVolatile`が非OKの場合、Response payloadは先頭1バイトの結果コードの後に任意のUTF-8 detailを付加する。
+detailは`error_class: error_message`形式とし、payload全体で最大256バイトに切り詰める。
+成功Responseと`Status`の固定長payloadは変更しない。
 
 ## バイトコード評価
 

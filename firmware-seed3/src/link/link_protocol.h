@@ -56,6 +56,14 @@ enum class GraphMode : std::uint8_t {
   Install = 1,
 };
 
+enum class GraphPersistResult : std::uint8_t {
+  Ok = 0,
+  NoValidSlot = 1,
+  StorageError = 2,
+  InvalidGraph = 3,
+  VerificationError = 4,
+};
+
 enum class LinkState : std::uint8_t {
   Booting = 0,
   RunningConnected = 1,

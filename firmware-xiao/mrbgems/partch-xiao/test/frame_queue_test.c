@@ -231,6 +231,7 @@ test_incomplete_and_bad_crc_frames_are_not_queued(void)
   partch_frame_queue_init(&queue);
   size = frame(wire, 0x7f, 1, payload, sizeof(payload));
   partch_frame_queue_feed(&queue, wire, 10);
+  assert(partch_frame_queue_magic_seen(&queue) == 1);
   assert(partch_frame_queue_pop(&queue, output, sizeof(output)) == 0);
   partch_frame_queue_feed(&queue, wire + 10, size - 10);
   assert(partch_frame_queue_pop(&queue, output, sizeof(output)) == size);
@@ -250,7 +251,22 @@ test_incomplete_and_bad_crc_frames_are_not_queued(void)
   wire[15] = 0xff;
   partch_frame_queue_feed(&queue, wire, size);
   assert(partch_frame_queue_pop(&queue, output, sizeof(output)) == 0);
-  assert(queue.malformed_rejected == 1);
+  assert(partch_frame_queue_malformed_rejected(&queue) == 1);
+}
+
+static void
+test_probe_captures_raw_input_bytes(void)
+{
+  PartchFrameQueue queue;
+  const uint8_t input[] = {0x00, 0x50, 0x54, 0x43, 0x48, 0xff};
+
+  partch_frame_queue_init(&queue);
+  partch_frame_queue_feed(&queue, input, sizeof(input));
+
+  assert(partch_frame_queue_probe_size(&queue) == sizeof(input));
+  assert(partch_frame_queue_probe_byte(&queue, 0) == 0x00);
+  assert(partch_frame_queue_probe_byte(&queue, 1) == 0x50);
+  assert(partch_frame_queue_probe_byte(&queue, 5) == 0xff);
 }
 
 int
@@ -263,6 +279,7 @@ main(void)
   test_control_overflow_keeps_latest_frame();
   test_pop_order_is_control_graph_normal_pot();
   test_incomplete_and_bad_crc_frames_are_not_queued();
+  test_probe_captures_raw_input_bytes();
   puts("partch frame queue tests: ok");
   return 0;
 }

@@ -89,6 +89,53 @@ bool rejects_corruption_and_recovers_after_reset() {
   return true;
 }
 
+bool resynchronizes_with_a_frame_after_stream_noise() {
+  constexpr std::uint8_t payload[] = {0x42};
+  std::array<std::uint8_t, 64> wire{};
+  const std::size_t wire_size = partch::link::encode_frame(
+      MessageType::Hello, 27, payload, sizeof(payload), wire.data(),
+      wire.size());
+  std::array<std::uint8_t, 64> payload_buffer{};
+  FrameDecoder decoder(payload_buffer.data(), payload_buffer.size());
+
+  constexpr std::uint8_t noise = 0xfc;
+  auto result = decoder.push(&noise, 1);
+  CHECK_EQ(result.status, FrameDecodeStatus::NeedMore);
+
+  for (std::size_t offset = 0; offset < wire_size; ++offset) {
+    result = decoder.push(wire.data() + offset, 1);
+  }
+
+  CHECK_EQ(result.status, FrameDecodeStatus::FrameReady);
+  CHECK_EQ(result.frame.type, MessageType::Hello);
+  CHECK_EQ(result.frame.sequence, 27u);
+  CHECK_EQ(result.frame.payload_size, sizeof(payload));
+  CHECK_EQ(result.frame.payload[0], payload[0]);
+  return true;
+}
+
+bool resynchronizes_when_a_partial_header_precedes_a_frame() {
+  constexpr std::uint8_t payload[] = {0x24};
+  std::array<std::uint8_t, 64> wire{};
+  const std::size_t wire_size = partch::link::encode_frame(
+      MessageType::Hello, 31, payload, sizeof(payload), wire.data(),
+      wire.size());
+  std::array<std::uint8_t, 64> payload_buffer{};
+  FrameDecoder decoder(payload_buffer.data(), payload_buffer.size());
+
+  constexpr std::size_t partial_header_bytes = 7;
+  auto result = decoder.push(wire.data(), partial_header_bytes);
+  CHECK_EQ(result.status, FrameDecodeStatus::NeedMore);
+
+  for (std::size_t offset = 0; offset < wire_size; ++offset) {
+    result = decoder.push(wire.data() + offset, 1);
+  }
+
+  CHECK_EQ(result.status, FrameDecodeStatus::FrameReady);
+  CHECK_EQ(result.frame.sequence, 31u);
+  return true;
+}
+
 bool rejects_invalid_headers_and_payload_capacity() {
   constexpr std::uint8_t payload[] = {1};
   std::array<std::uint8_t, 64> wire{};
@@ -98,13 +145,8 @@ bool rejects_invalid_headers_and_payload_capacity() {
   std::array<std::uint8_t, 64> payload_buffer{};
   FrameDecoder decoder(payload_buffer.data(), payload_buffer.size());
 
-  wire[0] = 'X';
-  auto result = decoder.push(wire.data(), wire_size);
-  CHECK_EQ(result.status, FrameDecodeStatus::InvalidMagic);
-
-  wire[0] = 'P';
   wire[4] = 2;
-  result = decoder.push(wire.data(), wire_size);
+  auto result = decoder.push(wire.data(), wire_size);
   CHECK_EQ(result.status, FrameDecodeStatus::InvalidVersion);
 
   wire[4] = 1;
@@ -213,6 +255,10 @@ int main() {
        decodes_a_frame_when_every_read_splits_the_wire_bytes},
       {"rejects_corruption_and_recovers_after_reset",
        rejects_corruption_and_recovers_after_reset},
+      {"resynchronizes_with_a_frame_after_stream_noise",
+       resynchronizes_with_a_frame_after_stream_noise},
+      {"resynchronizes_when_a_partial_header_precedes_a_frame",
+       resynchronizes_when_a_partial_header_precedes_a_frame},
       {"rejects_invalid_headers_and_payload_capacity",
        rejects_invalid_headers_and_payload_capacity},
       {"encodes_and_decodes_all_reserved_payload_contracts",

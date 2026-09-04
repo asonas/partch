@@ -76,6 +76,25 @@ class PartchApiTest < Minitest::Test
     assert_equal false, Partch.status.fetch(:connected)
   end
 
+  def test_link_diagnostics_report_hello_exchange
+    diagnostics = Partch.link_diagnostics
+
+    assert_equal 1, diagnostics.fetch(:hello_sent)
+    assert_equal 1, diagnostics.fetch(:hello_ack_received)
+  end
+
+  def test_diag_polls_and_reports_the_link_snapshot
+    diagnostics = Partch.diag
+
+    assert_equal true, diagnostics.fetch(:poll)
+    assert_equal true, diagnostics.fetch(:connected)
+    assert_equal :running_connected,
+                 diagnostics.fetch(:status).fetch(:state)
+    assert_equal 1, diagnostics.fetch(:link).fetch(:hello_sent)
+    assert_nil diagnostics.fetch(:protocol_error)
+    assert_nil diagnostics.fetch(:last_error)
+  end
+
   def test_xiao_boot_wrapper_is_connected_to_the_r2p2_startup_hook
     wrapper = File.read(File.expand_path("../ruby/boot.rb", __dir__))
     startup = File.read(File.expand_path(

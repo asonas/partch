@@ -7,7 +7,9 @@
 
 #include "partch_frame_queue.h"
 
-#define PARTCH_XIAO_UART_BAUDRATE 1000000u
+#ifndef PARTCH_XIAO_UART_BAUDRATE
+#define PARTCH_XIAO_UART_BAUDRATE 115200u
+#endif
 #define PARTCH_XIAO_UART_TX_PIN 0u
 #define PARTCH_XIAO_UART_RX_PIN 1u
 #define PARTCH_XIAO_RX_BUFFER_BYTES 4096u
@@ -29,8 +31,14 @@ void partch_xiao_uart_poll(void);
 bool partch_xiao_uart_initialized(void);
 uint32_t partch_xiao_uart_rx_dropped(void);
 uint32_t partch_xiao_uart_tx_dropped(void);
+uint32_t partch_xiao_uart_tx_bytes(void);
+uint32_t partch_xiao_uart_rx_bytes(void);
 uint32_t partch_xiao_uart_frame_dropped(void);
 uint32_t partch_xiao_uart_frame_crc_rejected(void);
+uint32_t partch_xiao_uart_frame_malformed_rejected(void);
+uint32_t partch_xiao_uart_frame_magic_seen(void);
+size_t partch_xiao_uart_rx_probe_size(void);
+uint8_t partch_xiao_uart_rx_probe_byte(size_t index);
 uint32_t partch_xiao_uart_frame_coalesced(void);
 
 #ifdef __cplusplus

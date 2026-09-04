@@ -253,6 +253,9 @@ parse_frames(PartchFrameQueue *queue)
       discard_parser_prefix(queue, magic_offset);
       continue;
     }
+    if (queue->parser_size == 4u) {
+      queue->magic_seen++;
+    }
     if (queue->parser_size < PARTCH_FRAME_HEADER_BYTES) return accepted;
     if (!is_valid_frame_header(queue->parser)) {
       queue->malformed_rejected++;
@@ -289,8 +292,13 @@ partch_frame_queue_feed(PartchFrameQueue *queue,
 {
   size_t accepted = 0;
   size_t index = 0;
+  size_t probe_index = 0;
 
   if (queue == NULL || bytes == NULL) return 0;
+  while (probe_index < size &&
+         queue->probe_size < PARTCH_FRAME_QUEUE_PROBE_BYTES) {
+    queue->probe[queue->probe_size++] = bytes[probe_index++];
+  }
   while (index < size) {
     if (queue->parser_size == PARTCH_FRAME_MAX_BYTES) {
       accepted += parse_frames(queue);
@@ -361,4 +369,32 @@ partch_frame_queue_dropped(const PartchFrameQueue *queue)
 {
   if (queue == NULL) return 0;
   return queue->dropped_high + queue->dropped_normal + queue->dropped_pot;
+}
+
+uint32_t
+partch_frame_queue_malformed_rejected(const PartchFrameQueue *queue)
+{
+  if (queue == NULL) return 0;
+  return queue->malformed_rejected;
+}
+
+uint32_t
+partch_frame_queue_magic_seen(const PartchFrameQueue *queue)
+{
+  if (queue == NULL) return 0;
+  return queue->magic_seen;
+}
+
+size_t
+partch_frame_queue_probe_size(const PartchFrameQueue *queue)
+{
+  if (queue == NULL) return 0;
+  return queue->probe_size;
+}
+
+uint8_t
+partch_frame_queue_probe_byte(const PartchFrameQueue *queue, size_t index)
+{
+  if (queue == NULL || index >= queue->probe_size) return 0;
+  return queue->probe[index];
 }

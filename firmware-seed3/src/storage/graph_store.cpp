@@ -105,7 +105,7 @@ PARTCH_SRAM_TEXT bool bytes_equal(const std::uint8_t* left,
 }
 
 PARTCH_SRAM_TEXT SlotCheck inspect_slot(
-    BytecodeDevice& device, std::size_t slot_index,
+    GraphStorageDevice& device, std::size_t slot_index,
     std::array<std::uint8_t, kMaxStoredGraphBytes>& graph_buffer,
     GraphSlotMetadata* metadata) {
   std::array<std::uint8_t, kGraphHeaderBytes> raw_header{};
@@ -141,7 +141,7 @@ PARTCH_SRAM_TEXT SlotCheck inspect_slot(
   return SlotCheck::Valid;
 }
 
-PARTCH_SRAM_TEXT bool valid_capacity(const BytecodeDevice& device) {
+PARTCH_SRAM_TEXT bool valid_capacity(const GraphStorageDevice& device) {
   return device.capacity() >=
          static_cast<std::size_t>(kGraphSlotBOffset) + kGraphSlotSize;
 }

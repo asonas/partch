@@ -20,8 +20,11 @@ module Partch
 
     def encode(graph)
       graph.validate!
-      ordered_edges = graph.nodes.flat_map do |node|
-        graph.edges.select { |edge| edge.source_node == node.id }
+      ordered_edges = []
+      graph.nodes.each do |node|
+        graph.edges.each do |edge|
+          ordered_edges << edge if edge.source_node == node.id
+        end
       end
 
       parameter_start = 0

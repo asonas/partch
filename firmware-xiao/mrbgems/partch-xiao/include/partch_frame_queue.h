@@ -14,6 +14,7 @@
 #define PARTCH_FRAME_QUEUE_CONTROL_CAPACITY 2u
 #define PARTCH_FRAME_QUEUE_NORMAL_CAPACITY 2u
 #define PARTCH_FRAME_QUEUE_POT_CAPACITY 4u
+#define PARTCH_FRAME_QUEUE_PROBE_BYTES 16u
 
 typedef struct {
   uint16_t size;
@@ -40,6 +41,9 @@ typedef struct {
   uint32_t dropped_pot;
   uint32_t crc_rejected;
   uint32_t malformed_rejected;
+  uint32_t magic_seen;
+  uint8_t probe_size;
+  uint8_t probe[PARTCH_FRAME_QUEUE_PROBE_BYTES];
   uint32_t pot_coalesced;
 } PartchFrameQueue;
 
@@ -56,6 +60,11 @@ size_t partch_frame_queue_pop(PartchFrameQueue *queue,
                               uint8_t *output,
                               size_t capacity);
 uint32_t partch_frame_queue_dropped(const PartchFrameQueue *queue);
+uint32_t partch_frame_queue_malformed_rejected(const PartchFrameQueue *queue);
+uint32_t partch_frame_queue_magic_seen(const PartchFrameQueue *queue);
+size_t partch_frame_queue_probe_size(const PartchFrameQueue *queue);
+uint8_t partch_frame_queue_probe_byte(const PartchFrameQueue *queue,
+                                      size_t index);
 
 #ifdef __cplusplus
 }

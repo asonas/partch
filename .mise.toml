@@ -43,12 +43,8 @@ run = "schematic/scripts/build-kamon-panel.sh"
 run = "make -C lib/libDaisy && make -C lib/DaisySP"
 
 [tasks."seed3:build"]
-depends = ["seed3:deps", "seed3:mrubyc"]
+depends = ["seed3:deps"]
 run = "make -C firmware-seed3"
-
-[tasks."seed3:mrubyc"]
-description = "Build the Seed3 mruby/c runtime library"
-run = "mise exec ruby@4.0.6 -- env MRUBY_CONFIG=firmware-seed3/picoruby/mrubyc-seed3.rb rake -f lib/picoruby/Rakefile"
 
 [tasks."seed3:flash"]
 depends = ["seed3:build"]
@@ -64,7 +60,7 @@ run = "make -C firmware-seed3/tests test"
 [tasks."seed3:host-test"]
 description = "Run the Seed3 host compiler tests"
 depends = ["seed3:host-compiler"]
-run = "mise exec ruby@4.0.6 -- ruby -I tools/partch-seed3/lib tools/partch-seed3/test/compiler_test.rb"
+run = "mise exec ruby@4.0.6 -- ruby -I tools/partch-seed3/lib -e 'Dir[\"tools/partch-seed3/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"
 
 [tasks."seed3:host-compiler"]
 description = "Build the pinned Seed3 mruby/c host compiler"
@@ -84,6 +80,24 @@ description = "Flash the latest XIAO RP2040 UF2 with picotool"
 depends = ["xiao:build"]
 run = "set -eu; xiao_uf2_dir=lib/picoruby/build/r2p2/picoruby/xiao_rp2040/prod; set -- \"$xiao_uf2_dir\"/*.uf2; if [ \"$#\" -ne 1 ] || [ ! -f \"$1\" ]; then echo \"expected exactly one XIAO UF2 in $xiao_uf2_dir\" >&2; exit 1; fi; picotool load -f \"$1\""
 
+[tasks."xiao-rp2350:build"]
+description = "Build the PicoRuby R2P2 firmware for XIAO RP2350"
+depends = ["xiao:setup"]
+run = "set -eu; xiao_uf2_dir=lib/picoruby/build/r2p2/picoruby/xiao_rp2350/prod; for xiao_uf2 in \"$xiao_uf2_dir\"/*.uf2; do if [ -f \"$xiao_uf2\" ] || [ -L \"$xiao_uf2\" ]; then command rm -f \"$xiao_uf2\"; fi; done; mise exec ruby@4.0.6 -- env PICO_SDK_PATH={{config_root}}/lib/picoruby/mrbgems/picoruby-r2p2/lib/pico-sdk rake -f lib/picoruby/Rakefile r2p2:picoruby:xiao_rp2350:prod"
+
+[tasks."xiao-rp2350:flash"]
+description = "Flash the latest XIAO RP2350 UF2 with picotool"
+depends = ["xiao-rp2350:build"]
+run = "set -eu; xiao_uf2_dir=lib/picoruby/build/r2p2/picoruby/xiao_rp2350/prod; set -- \"$xiao_uf2_dir\"/*.uf2; if [ \"$#\" -ne 1 ] || [ ! -f \"$1\" ]; then echo \"expected exactly one XIAO RP2350 UF2 in $xiao_uf2_dir\" >&2; exit 1; fi; picotool load -f \"$1\""
+
 [tasks."xiao:test"]
 description = "Run the XIAO Graph, Link, and public API host tests"
 run = "make -C firmware-xiao/mrbgems/partch-xiao/test test && mise exec ruby@4.0.6 -- ruby -I firmware-xiao/mrbgems/partch-xiao/mrblib -e 'Dir[\"firmware-xiao/mrbgems/partch-xiao/test/*_test.rb\", \"firmware-xiao/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"
+
+[tasks."v5-1:test"]
+description = "Run the Basic Oscillator v5.1 firmware host tests"
+depends = ["xiao:test", "seed3:test"]
+
+[tasks."v5-1:build"]
+description = "Build both Basic Oscillator v5.1 firmware images"
+depends = ["xiao-rp2350:build", "seed3:build"]

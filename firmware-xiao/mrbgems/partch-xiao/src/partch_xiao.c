@@ -11,6 +11,8 @@
 static uint8_t tx_buffer[PARTCH_XIAO_TX_BUFFER_BYTES];
 static volatile uint16_t tx_head;
 static volatile uint16_t tx_tail;
+static volatile uint32_t tx_bytes;
+static volatile uint32_t rx_bytes;
 static volatile uint32_t tx_dropped;
 static PartchFrameQueue rx_frames;
 static bool uart_initialized;
@@ -27,6 +29,7 @@ drain_tx(void)
   while (tx_tail != tx_head && UART_is_writable(0)) {
     uint8_t byte = tx_buffer[tx_tail];
     UART_write_blocking(0, &byte, 1);
+    tx_bytes++;
     tx_tail = (uint16_t)((tx_tail + 1u) & PARTCH_XIAO_TX_RING_MASK);
   }
 }
@@ -57,6 +60,7 @@ drain_rx_frames(void)
   while (!partch_frame_queue_has_pending(&rx_frames) &&
          UART_bytes_available(0) > 0) {
     if (UART_read(0, &byte, 1u) != 1u) break;
+    rx_bytes++;
     partch_frame_queue_feed(&rx_frames, &byte, 1u);
   }
 }
@@ -119,6 +123,18 @@ partch_xiao_uart_tx_dropped(void)
 }
 
 uint32_t
+partch_xiao_uart_tx_bytes(void)
+{
+  return tx_bytes;
+}
+
+uint32_t
+partch_xiao_uart_rx_bytes(void)
+{
+  return rx_bytes;
+}
+
+uint32_t
 partch_xiao_uart_frame_dropped(void)
 {
   return partch_frame_queue_dropped(&rx_frames);
@@ -128,6 +144,30 @@ uint32_t
 partch_xiao_uart_frame_crc_rejected(void)
 {
   return rx_frames.crc_rejected;
+}
+
+uint32_t
+partch_xiao_uart_frame_malformed_rejected(void)
+{
+  return partch_frame_queue_malformed_rejected(&rx_frames);
+}
+
+uint32_t
+partch_xiao_uart_frame_magic_seen(void)
+{
+  return partch_frame_queue_magic_seen(&rx_frames);
+}
+
+size_t
+partch_xiao_uart_rx_probe_size(void)
+{
+  return partch_frame_queue_probe_size(&rx_frames);
+}
+
+uint8_t
+partch_xiao_uart_rx_probe_byte(size_t index)
+{
+  return partch_frame_queue_probe_byte(&rx_frames, index);
 }
 
 uint32_t
@@ -196,6 +236,18 @@ mrb_partch_xiao_tx_dropped(mrb_state* mrb, mrb_value self)
 }
 
 static mrb_value
+mrb_partch_xiao_tx_bytes(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_tx_bytes());
+}
+
+static mrb_value
+mrb_partch_xiao_rx_bytes(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_rx_bytes());
+}
+
+static mrb_value
 mrb_partch_xiao_frame_dropped(mrb_state* mrb, mrb_value self)
 {
   return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_dropped());
@@ -205,6 +257,35 @@ static mrb_value
 mrb_partch_xiao_frame_crc_rejected(mrb_state* mrb, mrb_value self)
 {
   return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_crc_rejected());
+}
+
+static mrb_value
+mrb_partch_xiao_frame_malformed_rejected(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value(
+      (mrb_int)partch_xiao_uart_frame_malformed_rejected());
+}
+
+static mrb_value
+mrb_partch_xiao_frame_magic_seen(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_frame_magic_seen());
+}
+
+static mrb_value
+mrb_partch_xiao_rx_probe_size(mrb_state* mrb, mrb_value self)
+{
+  return mrb_fixnum_value((mrb_int)partch_xiao_uart_rx_probe_size());
+}
+
+static mrb_value
+mrb_partch_xiao_rx_probe_byte(mrb_state* mrb, mrb_value self)
+{
+  mrb_int index;
+  mrb_get_args(mrb, "i", &index);
+  if (index < 0) return mrb_fixnum_value(0);
+  return mrb_fixnum_value(
+      (mrb_int)partch_xiao_uart_rx_probe_byte((size_t)index));
 }
 
 static mrb_value
@@ -231,10 +312,26 @@ mrb_partch_xiao_gem_init(mrb_state* mrb)
                                 mrb_partch_xiao_rx_dropped, MRB_ARGS_NONE());
   mrb_define_module_function_id(mrb, module, MRB_SYM(tx_dropped),
                                 mrb_partch_xiao_tx_dropped, MRB_ARGS_NONE());
+  mrb_define_module_function_id(mrb, module, MRB_SYM(tx_bytes),
+                                mrb_partch_xiao_tx_bytes, MRB_ARGS_NONE());
+  mrb_define_module_function_id(mrb, module, MRB_SYM(rx_bytes),
+                                mrb_partch_xiao_rx_bytes, MRB_ARGS_NONE());
   mrb_define_module_function_id(mrb, module, MRB_SYM(frame_dropped),
                                 mrb_partch_xiao_frame_dropped, MRB_ARGS_NONE());
   mrb_define_module_function_id(mrb, module, MRB_SYM(frame_crc_rejected),
                                 mrb_partch_xiao_frame_crc_rejected, MRB_ARGS_NONE());
+  mrb_define_module_function_id(
+      mrb, module, MRB_SYM(frame_malformed_rejected),
+      mrb_partch_xiao_frame_malformed_rejected, MRB_ARGS_NONE());
+  mrb_define_module_function_id(
+      mrb, module, MRB_SYM(frame_magic_seen),
+      mrb_partch_xiao_frame_magic_seen, MRB_ARGS_NONE());
+  mrb_define_module_function_id(
+      mrb, module, MRB_SYM(rx_probe_size),
+      mrb_partch_xiao_rx_probe_size, MRB_ARGS_NONE());
+  mrb_define_module_function_id(
+      mrb, module, MRB_SYM(rx_probe_byte),
+      mrb_partch_xiao_rx_probe_byte, MRB_ARGS_REQ(1));
   mrb_define_module_function_id(mrb, module, MRB_SYM(frame_coalesced),
                                 mrb_partch_xiao_frame_coalesced, MRB_ARGS_NONE());
 }

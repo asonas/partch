@@ -37,6 +37,14 @@ struct GraphSink {
   bool accept = true;
 };
 
+struct PersistSink {
+  int calls = 0;
+  std::uint32_t generation = 0;
+  std::vector<std::uint8_t> bytes;
+  partch::link::GraphPersistResult result =
+      partch::link::GraphPersistResult::Ok;
+};
+
 int write_frame(void* context, const void* data, std::size_t bytes) {
   auto& transport = *static_cast<Transport*>(context);
   if (bytes > transport.bytes.size()) return 0;
@@ -70,6 +78,16 @@ bool graph_ready(void* context, const partch::graph::GraphView& view,
   sink.mode = mode;
   sink.bytes.assign(bytes, bytes + size);
   return sink.accept;
+}
+
+partch::link::GraphPersistResult persist_graph(
+    void* context, const std::uint8_t* bytes, std::size_t size,
+    std::uint32_t generation) {
+  auto& sink = *static_cast<PersistSink*>(context);
+  ++sink.calls;
+  sink.generation = generation;
+  sink.bytes.assign(bytes, bytes + size);
+  return sink.result;
 }
 
 std::vector<std::uint8_t> load_fixture() {
@@ -141,6 +159,23 @@ bool accepts_hello_and_marks_the_link_offline_after_heartbeat_timeout() {
   return true;
 }
 
+bool keeps_the_link_offline_when_hello_ack_write_fails() {
+  Transport transport;
+  GraphSink sink;
+  LinkSession session = make_session(transport, sink);
+  std::array<std::uint8_t, partch::link::kHelloPayloadBytes> payload{};
+  const partch::link::HelloPayload hello{1, 32 * 1024, 32, 1,
+                                         0x11111111};
+  CHECK(partch::link::encode_hello(hello, payload.data(), payload.size()));
+
+  transport.fail_writes = 1;
+  CHECK(!session.handle({MessageType::Hello, 10, payload.data(), payload.size()},
+                        100));
+  CHECK_EQ(session.state(), partch::link::LinkState::RunningXiaoOffline);
+  CHECK_EQ(transport.writes, 1);
+  return true;
+}
+
 bool keeps_the_active_graph_unchanged_until_a_valid_commit() {
   std::vector<std::uint8_t> graph = load_fixture();
   graph[8] = 2;
@@ -151,7 +186,9 @@ bool keeps_the_active_graph_unchanged_until_a_valid_commit() {
       graph.data(), graph.size());
   Transport transport;
   GraphSink sink;
+  PersistSink persist_sink;
   LinkSession session = make_session(transport, sink);
+  session.set_graph_persist_callback(persist_graph, &persist_sink);
 
   CHECK(begin_graph(session, 20, 2, graph.size(), graph_crc,
                     GraphMode::Install));
@@ -166,7 +203,43 @@ bool keeps_the_active_graph_unchanged_until_a_valid_commit() {
   CHECK_EQ(sink.mode, GraphMode::Install);
   CHECK_EQ(session.active_generation(), 2u);
   CHECK_EQ(session.active_crc32(), graph_crc);
+  CHECK_EQ(session.persisted_generation(), 2u);
+  CHECK_EQ(session.persisted_crc32(), graph_crc);
   CHECK_EQ(session.staged_bytes(), 0u);
+  return true;
+}
+
+bool rejects_install_when_graph_persistence_fails() {
+  std::vector<std::uint8_t> graph = load_fixture();
+  graph[8] = 2;
+  graph[9] = 0;
+  graph[10] = 0;
+  graph[11] = 0;
+  const std::uint32_t graph_crc = partch::checksum::crc32_iso_hdlc(
+      graph.data(), graph.size());
+  Transport transport;
+  GraphSink graph_sink;
+  PersistSink persist_sink;
+  persist_sink.result = partch::link::GraphPersistResult::StorageError;
+  LinkSession session = make_session(transport, graph_sink);
+  session.set_graph_persist_callback(persist_graph, &persist_sink);
+
+  CHECK(begin_graph(session, 23, 2, graph.size(), graph_crc,
+                    GraphMode::Install));
+  CHECK(send_graph_data(session, 24, 2, 0, graph.data(), graph.size()));
+  CHECK(!commit_graph(session, 25, 2, graph_crc));
+  CHECK_EQ(persist_sink.calls, 1);
+  CHECK_EQ(persist_sink.generation, 2u);
+  CHECK_EQ(graph_sink.calls, 0);
+  CHECK_EQ(session.active_generation(), 1u);
+  CHECK_EQ(session.staged_bytes(), 0u);
+  partch::link::ErrorPayload error{};
+  CHECK(partch::link::decode_error(
+      transport.bytes.data() + partch::link::kFrameHeaderBytes,
+      partch::link::kErrorPayloadBytes, &error));
+  CHECK_EQ(error.code, partch::link::ErrorCode::GraphRejected);
+  CHECK_EQ(error.detail, static_cast<std::uint8_t>(
+                             partch::link::GraphPersistResult::StorageError));
   return true;
 }
 
@@ -354,8 +427,12 @@ int main() {
   const TestCase tests[] = {
       {"accepts_hello_and_marks_the_link_offline_after_heartbeat_timeout",
        accepts_hello_and_marks_the_link_offline_after_heartbeat_timeout},
+      {"keeps_the_link_offline_when_hello_ack_write_fails",
+       keeps_the_link_offline_when_hello_ack_write_fails},
       {"keeps_the_active_graph_unchanged_until_a_valid_commit",
        keeps_the_active_graph_unchanged_until_a_valid_commit},
+      {"rejects_install_when_graph_persistence_fails",
+       rejects_install_when_graph_persistence_fails},
       {"accepts_duplicate_chunks_once_and_rejects_discontinuous_offsets",
        accepts_duplicate_chunks_once_and_rejects_discontinuous_offsets},
       {"rejects_crc_corruption_and_disconnect_without_touching_active_graph",

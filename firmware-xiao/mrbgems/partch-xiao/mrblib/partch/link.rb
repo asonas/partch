@@ -10,7 +10,8 @@ module Partch
     GRAPH_DATA_BYTES = 512
     GRAPH_DATA_PREFIX_BYTES = 8
     MAX_FRAME_PAYLOAD_BYTES = GRAPH_DATA_BYTES + GRAPH_DATA_PREFIX_BYTES
-    ACK_TIMEOUT_SECONDS = 0.1
+    ACK_TIMEOUT_MILLISECONDS = 100
+    GRAPH_INSTALL_TIMEOUT_MILLISECONDS = 10_000
     MAX_TRANSFER_ATTEMPTS = 3
 
     HELLO = 0x01
@@ -50,6 +51,9 @@ module Partch
         @rx_buffer = "".b
         @next_sequence = 1
         @hello_sent_at = nil
+        @hello_sent_count = 0
+        @hello_ack_count = 0
+        @last_error_message = nil
         @last_heartbeat_sent_at = nil
         @waiting_sequence = nil
         @ack_error = nil
@@ -84,6 +88,7 @@ module Partch
           if hello_due?
             sequence = next_sequence
             write_frame(HELLO, sequence, hello_payload)
+            @hello_sent_count += 1
             @hello_sent_at = monotonic_time
           end
           read_available
@@ -92,6 +97,7 @@ module Partch
 
         read_available
         return false unless connected?
+        return true if @waiting_sequence
 
         now = monotonic_time
         if heartbeat_expired?(now)
@@ -106,6 +112,14 @@ module Partch
         @status.dup
       end
 
+      def diagnostics
+        {
+          hello_sent: @hello_sent_count,
+          hello_ack_received: @hello_ack_count,
+          last_error_message: @last_error_message
+        }
+      end
+
       def on_pot(&callback)
         @pot_callback = callback
       end
@@ -116,6 +130,7 @@ module Partch
 
       def send_graph(graph, mode = :volatile)
         ensure_connected!
+        @last_error_message = nil
         generation = nil
         bytes = graph.respond_to?(:to_graph_ir) ? graph.to_graph_ir : graph
         unless bytes.is_a?(String) && bytes.bytesize <= MAX_GRAPH_BYTES &&
@@ -133,13 +148,15 @@ module Partch
           request(GRAPH_DATA, [generation, offset].pack("V2") + chunk)
           offset += chunk.bytesize
         end
-        request(GRAPH_COMMIT, [generation, crc32(bytes)].pack("V2"))
+        commit_timeout = mode_id == 1 ? GRAPH_INSTALL_TIMEOUT_MILLISECONDS :
+                                       ACK_TIMEOUT_MILLISECONDS
+        request(GRAPH_COMMIT, [generation, crc32(bytes)].pack("V2"),
+                commit_timeout, mode_id == 1 ? 1 : MAX_TRANSFER_ATTEMPTS)
         true
       rescue StandardError => error
+        message = error.message
         send_graph_abort(generation) if generation
-        raise error if error.is_a?(LinkError)
-
-        raise LinkError, error.message
+        raise LinkError, message
       end
 
       def send_param(node_id, parameter_id, target, ramp_ms = 0, **options)
@@ -183,18 +200,18 @@ module Partch
       end
 
       def hello_due?(now = monotonic_time)
-        @hello_sent_at.nil? || now - @hello_sent_at >= 0.1
+        @hello_sent_at.nil? || now - @hello_sent_at >= ACK_TIMEOUT_MILLISECONDS
       end
 
       def heartbeat_due?(now = monotonic_time)
         @heartbeat_sequence.nil? &&
-          (@last_heartbeat_sent_at.nil? || now - @last_heartbeat_sent_at >= 0.1)
+          (@last_heartbeat_sent_at.nil? || now - @last_heartbeat_sent_at >= ACK_TIMEOUT_MILLISECONDS)
       end
 
       def heartbeat_expired?(now)
         return false unless @heartbeat_sequence
 
-        return false if now - @heartbeat_sent_at < ACK_TIMEOUT_SECONDS
+        return false if now - @heartbeat_sent_at < ACK_TIMEOUT_MILLISECONDS
 
         if @heartbeat_attempts >= MAX_TRANSFER_ATTEMPTS
           return true
@@ -246,13 +263,14 @@ module Partch
         raise LinkError, error.message
       end
 
-      def request(type, payload)
+      def request(type, payload, timeout_milliseconds = ACK_TIMEOUT_MILLISECONDS,
+                  max_attempts = MAX_TRANSFER_ATTEMPTS)
         sequence = next_sequence
-        MAX_TRANSFER_ATTEMPTS.times do
+        max_attempts.times do
           @waiting_sequence = sequence
           @ack_error = nil
           write_frame(type, sequence, payload)
-          deadline = monotonic_time + ACK_TIMEOUT_SECONDS
+          deadline = monotonic_time + timeout_milliseconds
           while @waiting_sequence && monotonic_time < deadline
             read_available
             break unless @waiting_sequence
@@ -263,8 +281,9 @@ module Partch
         end
 
         @waiting_sequence = nil
+        @last_error_message = "ACK timeout for sequence #{sequence}"
         mark_disconnected!
-        raise LinkError, "ACK timeout for sequence #{sequence}"
+        raise LinkError, @last_error_message
       rescue LinkError
         mark_disconnected!
         raise
@@ -274,7 +293,7 @@ module Partch
         return unless @transport
 
         write_frame(GRAPH_ABORT, next_sequence, [generation].pack("V"))
-      rescue LinkError
+      rescue StandardError
         nil
       end
 
@@ -288,14 +307,16 @@ module Partch
           @rx_buffer << chunk.to_s.b
           decode_frames
         end
-      rescue IO::WaitReadable
-        nil
-      rescue EOFError
-        mark_disconnected!
-        raise LinkError, "UART disconnected"
-      rescue NoMethodError => error
-        mark_disconnected!
-        raise LinkError, error.message
+      rescue StandardError => error
+        if defined?(EOFError) && error.is_a?(EOFError)
+          mark_disconnected!
+          raise LinkError, "UART disconnected"
+        end
+        if error.is_a?(NoMethodError)
+          mark_disconnected!
+          raise LinkError, error.message
+        end
+        raise error
       end
 
       def decode_frames
@@ -332,6 +353,7 @@ module Partch
           raise LinkError, "invalid HELLO_ACK" unless payload.bytesize == 16
 
           fields = payload.unpack("V2C4V")
+          @hello_ack_count += 1
           @connected = true
           @status = {
             connected: true,
@@ -354,7 +376,10 @@ module Partch
           if @waiting_sequence == target
             @waiting_sequence = nil
             @ack_error = !accepted
-            raise LinkError, "Seed3 rejected sequence #{target}" unless accepted
+            unless accepted
+              @last_error_message = "Seed3 rejected sequence #{target}"
+              raise LinkError, @last_error_message
+            end
           elsif @heartbeat_sequence == target
             if accepted
               @heartbeat_sequence = nil
@@ -367,7 +392,12 @@ module Partch
             end
           end
         when ERROR
-          raise LinkError, "Seed3 returned an error"
+          raise LinkError, "invalid ERROR" unless payload.bytesize == 4
+
+          @last_error_message =
+            "Seed3 error sequence=#{sequence} code=#{payload.getbyte(0)} " \
+            "detail=#{payload.getbyte(1)}"
+          raise LinkError, @last_error_message
         when POT_EVENT
           raise LinkError, "invalid POT_EVENT" unless payload.bytesize == 8
 
@@ -412,10 +442,13 @@ module Partch
       end
 
       def monotonic_time
-        if Process.respond_to?(:clock_gettime) && defined?(Process::CLOCK_MONOTONIC)
-          Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        if defined?(Machine) && Machine.respond_to?(:board_millis)
+          Machine.board_millis
+        elsif defined?(Process) && Process.respond_to?(:clock_gettime) &&
+           defined?(Process::CLOCK_MONOTONIC)
+          (Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1000).to_i
         else
-          Time.now.to_f
+          (Time.now.to_f * 1000).to_i
         end
       end
 

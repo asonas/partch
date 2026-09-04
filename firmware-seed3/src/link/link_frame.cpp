@@ -387,13 +387,26 @@ PushResult FrameDecoder::push(const std::uint8_t* bytes, std::size_t count) {
 
   for (std::size_t index = 0; index < count; ++index) {
     const std::uint8_t byte = bytes[index];
+    if (header_bytes_ < 4) {
+      constexpr std::uint8_t magic[] = {'P', 'T', 'C', 'H'};
+      if (byte == magic[header_bytes_]) {
+        header_[header_bytes_++] = byte;
+      } else {
+        header_bytes_ = byte == magic[0] ? 1 : 0;
+        if (header_bytes_ == 1) header_[0] = byte;
+      }
+      continue;
+    }
+
     if (header_bytes_ < kFrameHeaderBytes) {
       header_[header_bytes_++] = byte;
-      if (header_bytes_ != kFrameHeaderBytes) continue;
-
-      if (std::memcmp(header_, "PTCH", 4) != 0) {
-        return invalid(FrameDecodeStatus::InvalidMagic, index + 1);
+      if (header_bytes_ > 4 &&
+          std::memcmp(header_ + header_bytes_ - 4, "PTCH", 4) == 0) {
+        std::memcpy(header_, "PTCH", 4);
+        header_bytes_ = 4;
+        continue;
       }
+      if (header_bytes_ != kFrameHeaderBytes) continue;
       if (header_[4] != kProtocolVersion) {
         return invalid(FrameDecodeStatus::InvalidVersion, index + 1);
       }
