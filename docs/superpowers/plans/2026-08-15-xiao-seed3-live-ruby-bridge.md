@@ -4,7 +4,7 @@
 
 **Goal:** XIAO RP2040上のPicoRuby/R2P2 REPLでRubyから音声グラフを定義し、固定長のGraph IRへ変換してSeed3へ送信する。Seed3はRuby VMを音声コールバックへ持ち込まず、48kHz・ステレオ・32サンプルブロックのネイティブDSPとして発音する。Seed3上の4ポットとTRS Type A MIDI INはSeed3で取得し、XIAOへイベントとして渡す。明示的な`install!`だけをQSPIへ保存し、XIAOが不在でも最後に保存した有効なグラフを再生する。
 
-**Architecture:** XIAOは制御面、Seed3はリアルタイム音声面とハードウェアI/O面に分離する。XIAOのUSB CDCはR2P2のREPLへ接続し、XIAOのD6/GP0/TXとD7/GP1/RXを専用UARTへ使う。Seed3側は未使用のD1/PC11/USART3_RXとD2/PC10/USART3_TXを使い、3.3V・1Mbps・8N1で接続する。Seed3のA0〜A3、D14/USART1_RX、D0/STATUS_LED、AUDIO OUT L/RはSeed3側に残す。MIDI THRUは既存回路だけで完結し、Seed3のUART TXやファームウェアを経由させない。Graph IRはXIAOとSeed3の共通契約とし、グラフの構築・検証・転送・QSPI保存・ブロック境界での切り替えを段階的に検証する。
+**Architecture:** XIAOは制御面、Seed3はリアルタイム音声面とハードウェアI/O面に分離する。XIAOのUSB CDCはR2P2のREPLへ接続し、XIAOのD6/GP0/TXとD7/GP1/RXを専用UARTへ使う。Seed3側は未使用のD1/PC11/USART3_RXとD2/PC10/USART3_TXを使い、3.3V、115,200 baud、8N1で接続する。Seed3のA0〜A3、D14/USART1_RX、D0/STATUS_LED、AUDIO OUT L/RはSeed3側に残す。MIDI THRUは既存回路だけで完結し、Seed3のUART TXやファームウェアを経由させない。Graph IRはXIAOとSeed3の共通契約とし、グラフの構築、検証、転送、QSPI保存、ブロック境界での切り替えを段階的に検証する。
 
 **Tech Stack:** PicoRuby 4.x / R2P2 / Pico SDK / RP2040、C++17 / libDaisy / DaisySP / STM32H750 Seed3、QSPI二世代ストレージ、Rubyユニットテスト、C++ホストテスト、tscircuit回路検証、`mise`。
 
@@ -42,7 +42,7 @@
 
 **Interfaces to define:**
 
-- Hardware link: `XIAO D6/GP0/UART0_TX -> Seed3 D1/PC11/USART3_RX`、`Seed3 D2/PC10/USART3_TX -> XIAO D7/GP1/UART0_RX`、共通`DGND`。信号は3.3V CMOS、速度は1,000,000 baud、8 data bits、no parity、1 stop bitとする。
+- Hardware link: `XIAO D6/GP0/UART0_TX -> Seed3 D1/PC11/USART3_RX`、`Seed3 D2/PC10/USART3_TX -> XIAO D7/GP1/UART0_RX`、共通`DGND`。信号は3.3V CMOS、速度は115,200 baud、8 data bits、no parity、1 stop bitとする。
 - Seed3 inputs: `A0..A3 -> POT1..POT4`、`D14/USART1_RX -> MIDI_RX` at 31250 baud、`D0/PB12 -> STATUS_LED`、`D29/D30 -> USB D-/D+`、`pin18/19 -> AUDIO OUT L/R`。
 - Wire frame: 既存の`PTCH`、20バイトlittle-endianヘッダー、CRC-32/ISO-HDLCをUARTにも使用する。UART固有のメッセージ型と再送規則はTask 3の契約と一致させる。
 - State: `BOOTING`、`RUNNING_CONNECTED`、`RUNNING_XIAO_OFFLINE`、`NO_VALID_GRAPH`、`GRAPH_ERROR`、`PROTOCOL_ERROR`、`STORAGE_ERROR`を定義する。LEDは接続中を点灯、XIAO不在を2短点滅/2秒、Graph Errorを3短点滅/2秒、No Valid Graphを5短点滅/2秒、Storage Errorを6短点滅/2秒、Bootingを1Hz点滅とする。
@@ -382,7 +382,7 @@ mise exec node -- npm --prefix schematic run test:v4-circuits
 - [ ] Seed3を`mise run seed3:build`でビルドし、`sh firmware-seed3/tests/check_qspi_map.sh firmware-seed3/build/partch-seed3.map`、`make -C firmware-seed3/tests test`、`mise run seed3:host-test`を実行する。
 - [ ] `firmware-seed3/flash-dfu.sh`へイメージ存在確認、DFU alt=0確認、ログ出力、SHA-256表示、`leave`後のUSB切断を維持し、新しいbin pathでも同じ検証を行う。
 - [ ] XIAOをR2P2 prod buildで書き込み、USB CDC REPLに接続する。`Partch.connected?`、`Partch.status`、HELLO、heartbeatを確認する。
-- [ ] ロジックアナライザーでXIAO D6/D7とSeed3 D1/D2を観測し、1Mbps 8N1、TX/RX交差、heartbeat 100ms、500ms offline判定を確認する。
+- [ ] ロジックアナライザーでXIAO D6/D7とSeed3 D1/D2を観測し、115,200 baud、8N1、TX/RX交差、heartbeat 100ms、500ms offline判定を確認する。
 - [ ] XIAO REPLからsineを起動し、一定時間後にsawへ変更する。オーディオインターフェースへL/Rを録音し、切替時に無音ブロック、クリック、途切れが無いこと、L/Rが一致することを確認する。
 - [ ] POT1〜POT4を個別に操作し、MIDI TRS Type AからNote On/OffとCCを入力する。入力イベントがRuby側へ到達し、MIDI THRUがファームウェア状態に関係なく通過することを確認する。
 - [ ] `install!`後にSeed3だけを電源再投入し、保存Graph IRが発音することを確認する。QSPI slot generation、CRC、readback hashをログへ保存する。

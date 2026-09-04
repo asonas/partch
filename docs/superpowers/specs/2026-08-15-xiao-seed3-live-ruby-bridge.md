@@ -51,7 +51,7 @@ XIAOとSeed3は専用UARTで接続する。
 | `Seed3 D2/PC10/USART3_TX` | `XIAO D7/GP1/UART0_RX` |
 | 共通`DGND` | 共通`DGND` |
 
-信号は3.3V CMOS、速度は1,000,000 baud、8 data bits、no parity、1 stop bitとする。
+信号は3.3V CMOS、速度は115,200 baud、8 data bits、no parity、1 stop bitとする。
 UARTの電源方式はこの文書では固定せず、最終回路でノイズと電圧を確認したうえで決定する。
 
 接続の表記は、`XIAO D6/GP0/UART0_TX -> Seed3 D1/PC11/USART3_RX`、`Seed3 D2/PC10/USART3_TX -> XIAO D7/GP1/UART0_RX`、共通`DGND`とする。
@@ -210,7 +210,7 @@ XIAOオフライン時にMIDIをSeed3がローカル適用しないことも別�
 
 ### 契約確認
 
-- 指定したXIAOとSeed3のUART配線、3.3V CMOS、1,000,000 baud、8 data bits、no parity、1 stop bitを確認する。
+- 指定したXIAOとSeed3のUART配線、3.3V CMOS、115,200 baud、8 data bits、no parity、1 stop bitを確認する。
 - Seed3のA0..A3、D14/USART1_RX、D0/PB12、D29/D30、pin18/19の接続先を回路図と実機で確認する。
 - `PTCH`、20バイトlittle-endianヘッダー、CRC-32/ISO-HDLCをUART実装が使用することをホストテストで確認する。
 - Graph IRの`PGRF`識別子、最大32ノード、最大32 KiB、`offline_safe` binding、Seed3側の検証とブロック境界切替を確認する。

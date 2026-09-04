@@ -190,7 +190,7 @@ v4が使用する信号は次のとおりである。
 未使用ピンは独自用途へ固定せず、Seed互換ソケット上で保持する。
 
 XIAOとSeed3の専用UARTは、XIAO D6/GP0/UART0_TXからSeed3 D1/PC11/USART3_RXへ、Seed3 D2/PC10/USART3_TXからXIAO D7/GP1/UART0_RXへ接続する。
-XIAOとSeed3は共通DGNDを持ち、信号は3.3V CMOS、1,000,000 baud、8 data bits、no parity、1 stop bitとする。
+XIAOとSeed3は共通DGNDを持ち、信号は3.3V CMOS、115,200 baud、8 data bits、no parity、1 stop bitとする。
 
 ## 前面USB
 
@@ -307,7 +307,7 @@ Seed3上のPicoRuby移植を前提にしないため、Ruby VMの容量をSeed3�
 
 - XIAOのUSB CDC REPLでRubyを評価する
 - XIAOがGraph IRを生成し、Seed3が検証する
-- XIAOとSeed3を1,000,000 baudのUARTで接続する
+- XIAOとSeed3を115,200 baudのUARTで接続する
 - Seed3が48kHz stereo、32-frame blockでネイティブDSPを実行する
 - Graph IR切替時の無音ブロックとcallback overrunを測定する
 - `RUNNING_CONNECTED`状態のPOT、MIDI、parameter controlがSeed3の音声動作へ5ms以下で反映されることを測定する

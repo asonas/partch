@@ -10,9 +10,17 @@ Basic Oscillator v5.1 firmwareは、Basic Oscillator v5基板で動作するRP23
 | XIAO RP2350 control firmware | `firmware-xiao/`、`lib/picoruby/` | PicoRuby/R2P2、USB CDC REPL、Ruby DSL、Graph IR生成、Seed3とのUART通信 |
 | Seed3 DSP firmware | `firmware-seed3/` | Graph IR受信、ネイティブDSP、ポット／MIDI入力、音声出力、Graph IR永続化 |
 
-RP2350とSeed3は1,000,000 baud・8N1のUARTで通信する。
+RP2350とSeed3は115,200 baud、8N1のUARTで通信する。
 RubyコードそのものやRuby VMの状態は送らず、音声グラフをノード、パラメータ、接続へ変換したGraph IRを送る。
 `apply!`は揮発適用、`install!`はSeed3のQSPIへGraph IRを二世代で保存する操作である。
+
+## UART速度の実機確認
+
+2026年9月4日の実機確認では、1,000,000 baudに設定するとXIAOから送信した`HELLO`に対する`HELLO_ACK`を受信できず、Seed3の状態LEDが2回点滅を繰り返した。
+XIAOとSeed3の双方を115,200 baudへ変更すると、同じ配線とプロトコルで双方向通信が成立し、CRCエラー、malformed frame、RX dropはいずれも0だった。
+
+ボーレートをコンパイラ定義だけで切り替えて比較するときは、ビルドディレクトリを分けるか、UART設定を含むソースを確実に再コンパイルする。
+既存のmruby gemオブジェクトが再利用されると、変更前と同じUF2が生成される場合がある。
 
 ## ビルドとテスト
 
