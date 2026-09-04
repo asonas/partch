@@ -4,6 +4,9 @@
 //         or: cmake -DPARTCH_BOARD=pico (WM8960)
 //         or: cmake -DPARTCH_BOARD=basic_oscillator_v11 (PCM5102A)
 //         or: cmake -DPARTCH_BOARD=basic_oscillator_v11_ruby (PCM5102A + mruby/c)
+//         or: cmake -DPARTCH_BOARD=basic_oscillator_v11_midi_monitor
+//         or: cmake -DPARTCH_BOARD=basic_oscillator_v11_kick_test
+//         or: cmake -DPARTCH_BOARD=basic_oscillator_v11_midi_kick
 //
 // Xiao RP2040 connections:
 //   GP6 (D4/SDA) -> SDA      GP0 (D6) -> DDAT
@@ -26,6 +29,7 @@
 #include "hardware/dma.h"
 #include "hardware/clocks.h"
 #include "hardware/irq.h"
+#include "hardware/uart.h"
 
 #include "i2s.pio.h"
 #include "wm8960.h"
@@ -59,6 +63,54 @@
 #define PIN_POT_2 27
 #define PIN_POT_3 28
 #define PIN_POT_4 29
+#define PIN_MIDI_RX 1
+#define PIN_MIDI_LED 4
+#endif
+
+#if defined(PARTCH_MIDI_MONITOR)
+static void run_midi_monitor(void) {
+    uart_init(uart0, 31250);
+    gpio_set_function(PIN_MIDI_RX, GPIO_FUNC_UART);
+    uart_set_format(uart0, 8, 1, UART_PARITY_NONE);
+    uart_set_fifo_enabled(uart0, true);
+
+    gpio_init(PIN_MIDI_LED);
+    gpio_set_dir(PIN_MIDI_LED, GPIO_OUT);
+    gpio_put(PIN_MIDI_LED, false);
+
+    for (int i = 0; i < 3; i++) {
+        gpio_put(PIN_MIDI_LED, true);
+        sleep_ms(150);
+        gpio_put(PIN_MIDI_LED, false);
+        sleep_ms(150);
+    }
+
+    printf("MIDI monitor: UART0 RX on GP1 at 31250 baud\n");
+
+    uint64_t led_off_at = 0;
+    uint64_t heartbeat_at = time_us_64() + 1000000;
+    while (1) {
+        uint64_t now = time_us_64();
+        if (led_off_at != 0 && now >= led_off_at) {
+            gpio_put(PIN_MIDI_LED, false);
+            led_off_at = 0;
+        }
+
+        while (uart_is_readable(uart0)) {
+            uint8_t byte = uart_getc(uart0);
+            gpio_put(PIN_MIDI_LED, true);
+            led_off_at = now + 20000;
+            printf("MIDI RX: %02X\n", byte);
+        }
+
+        if (now >= heartbeat_at) {
+            printf("MIDI monitor alive: GP1=%d\n", gpio_get(PIN_MIDI_RX));
+            heartbeat_at = now + 1000000;
+        }
+
+        tight_loop_contents();
+    }
+}
 #endif
 
 // Audio buffer: stereo interleaved as packed 32-bit words
@@ -119,10 +171,6 @@ uint16_t partch_read_pot(uint8_t input) {
 
 #if !defined(PARTCH_RUBY)
 
-static float pitch_from_pot(uint16_t value) {
-    return 220.0f + (440.0f * value / 4095.0f);
-}
-
 static uint8_t harmonic_ratio_from_pot(uint16_t value) {
     return (uint8_t)(2 + ((uint32_t)value * 7 / 4095));
 }
@@ -132,57 +180,224 @@ static float harmonic_mix_from_pot(uint16_t value) {
     return 0.40f * value / 4095.0f;
 }
 
-static float output_level_from_pot(uint16_t value) {
-    // PCM5102A is a line-level output; keep headphone tests below full scale.
-    return 0.05f + (0.30f * value / 4095.0f);
+static float harmonic_detune_from_pot(uint16_t value) {
+    return -50.0f + (100.0f * value / 4095.0f);
+}
+
+static uint32_t release_ms_from_pot(uint16_t value) {
+    return 5 + ((uint32_t)value * 1995 / 4095);
+}
+
+typedef struct {
+    uint8_t running_status;
+    uint8_t data[2];
+    uint8_t data_count;
+    uint8_t channel;
+    uint8_t active_note;
+    uint8_t velocity;
+    bool gate;
+} midi_state_t;
+
+static float frequency_from_midi_note(uint8_t note) {
+    static const float octave_zero[12] = {
+        8.175799f, 8.661957f, 9.177024f, 9.722718f,
+        10.300861f, 10.913382f, 11.562326f, 12.249857f,
+        12.978272f, 13.750000f, 14.567618f, 15.433853f,
+    };
+    return octave_zero[note % 12] * (float)(1u << (note / 12));
+}
+
+static uint8_t midi_message_data_length(uint8_t status) {
+    uint8_t type = status & 0xf0;
+    return (type == 0xc0 || type == 0xd0) ? 1 : 2;
+}
+
+static bool midi_process_byte(midi_state_t *midi, uint8_t byte) {
+    if (byte >= 0xf8) {
+        return false;
+    }
+    if (byte & 0x80) {
+        if (byte >= 0xf0) {
+            midi->running_status = 0;
+        } else {
+            midi->running_status = byte;
+        }
+        midi->data_count = 0;
+        return false;
+    }
+    if (midi->running_status == 0) {
+        return false;
+    }
+
+    midi->data[midi->data_count++] = byte;
+    if (midi->data_count < midi_message_data_length(midi->running_status)) {
+        return false;
+    }
+    midi->data_count = 0;
+
+    uint8_t type = midi->running_status & 0xf0;
+    if ((midi->running_status & 0x0f) != midi->channel) {
+        return false;
+    }
+    if (type == 0x90 && midi->data[1] != 0) {
+        midi->active_note = midi->data[0];
+        midi->velocity = midi->data[1];
+        midi->gate = true;
+        return true;
+    }
+    if ((type == 0x80 || (type == 0x90 && midi->data[1] == 0)) &&
+        midi->gate && midi->data[0] == midi->active_note) {
+        midi->gate = false;
+        return true;
+    }
+    return false;
+}
+
+static void setup_midi(void) {
+    uart_init(uart0, 31250);
+    gpio_set_function(PIN_MIDI_RX, GPIO_FUNC_UART);
+    uart_set_format(uart0, 8, 1, UART_PARITY_NONE);
+    uart_set_fifo_enabled(uart0, true);
+
+    gpio_init(PIN_MIDI_LED);
+    gpio_set_dir(PIN_MIDI_LED, GPIO_OUT);
+    gpio_put(PIN_MIDI_LED, false);
 }
 
 static void run_v11_bringup(void) {
     uint16_t pots[4] = {0};
     uint16_t previous_pots[4] = {UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
     uint32_t report_countdown = 0;
+    uint64_t led_off_at = 0;
+    uint64_t next_release_step_at = 0;
+    float output_level = 0.0f;
+    float release_step = 0.0f;
+    midi_state_t midi = {.channel = 3};
 
     oscillator_init(&osc, 440.0f);
-    oscillator_set_controls(&osc, 440.0f, 2, 0.0f, 0.20f);
+    oscillator_set_controls(&osc, 440.0f, 2, 0.0f, 0.0f);
     audio_running = true;
     setup_i2s();
     partch_setup_pots();
-    printf("PCM5102A: I2S ready\n");
+    setup_midi();
+    printf("PCM5102A: I2S ready; MIDI: UART0 RX on GP1 at 31250 baud\n");
 
     while (1) {
-        for (uint8_t input = 0; input < 4; input++) {
-            pots[input] = partch_read_pot(input);
+        uint64_t now = time_us_64();
+        if (led_off_at != 0 && now >= led_off_at) {
+            gpio_put(PIN_MIDI_LED, false);
+            led_off_at = 0;
         }
 
-        bool controls_changed = false;
-        for (uint8_t input = 0; input < 4; input++) {
-            int32_t change = (int32_t)pots[input] - (int32_t)previous_pots[input];
-            if (previous_pots[input] == UINT16_MAX || change > 4 || change < -4) {
-                controls_changed = true;
+        while (uart_is_readable(uart0)) {
+            uint8_t byte = uart_getc(uart0);
+            gpio_put(PIN_MIDI_LED, true);
+            led_off_at = now + 20000;
+            if (midi_process_byte(&midi, byte)) {
+                oscillator_set_freq(&osc, frequency_from_midi_note(midi.active_note));
+                if (midi.gate) {
+                    output_level = 0.30f * midi.velocity / 127.0f;
+                    release_step = 0.0f;
+                } else {
+                    uint32_t release_ms = release_ms_from_pot(pots[3]);
+                    release_step = output_level / release_ms;
+                    next_release_step_at = now + 1000;
+                }
+                oscillator_set_output_level(&osc, output_level);
             }
         }
-        if (controls_changed) {
-            oscillator_set_controls(&osc,
-                                    pitch_from_pot(pots[0]),
-                                    harmonic_ratio_from_pot(pots[1]),
-                                    harmonic_mix_from_pot(pots[2]),
-                                    output_level_from_pot(pots[3]));
-            memcpy(previous_pots, pots, sizeof(previous_pots));
+
+        if (!midi.gate && output_level > 0.0f && now >= next_release_step_at) {
+            output_level -= release_step;
+            if (output_level < 0.0f) {
+                output_level = 0.0f;
+            }
+            oscillator_set_output_level(&osc, output_level);
+            next_release_step_at = now + 1000;
         }
 
         if (report_countdown == 0) {
-            printf("POTS: VR1=%u VR2=%u VR3=%u VR4=%u FREQ=%.1f Hz HARMONIC=%ux MIX=%u%% LEVEL=%u%%\n",
-                   pots[0], pots[1], pots[2], pots[3],
-                   pitch_from_pot(pots[0]),
+            for (uint8_t input = 0; input < 4; input++) {
+                pots[input] = partch_read_pot(input);
+            }
+
+            bool controls_changed = false;
+            for (uint8_t input = 0; input < 4; input++) {
+                int32_t change = (int32_t)pots[input] - (int32_t)previous_pots[input];
+                if (previous_pots[input] == UINT16_MAX || change > 4 || change < -4) {
+                    controls_changed = true;
+                }
+            }
+            if (controls_changed) {
+                oscillator_set_harmonic_detune(&osc, harmonic_detune_from_pot(pots[0]));
+                oscillator_set_harmonic_ratio(&osc, harmonic_ratio_from_pot(pots[1]));
+                oscillator_set_harmonic_mix(&osc, harmonic_mix_from_pot(pots[2]));
+                memcpy(previous_pots, pots, sizeof(previous_pots));
+            }
+
+            printf("POTS: VR1=%u VR2=%u VR3=%u VR4=%u MIDI_NOTE=%u GATE=%u DETUNE=%dct HARMONIC=%ux MIX=%u%% RELEASE=%ums\n",
+                   pots[0], pots[1], pots[2], pots[3], midi.active_note, midi.gate,
+                   (int)harmonic_detune_from_pot(pots[0]),
                    harmonic_ratio_from_pot(pots[1]),
                    (uint32_t)(harmonic_mix_from_pot(pots[2]) * 100.0f),
-                   (uint32_t)(output_level_from_pot(pots[3]) * 100.0f));
-            report_countdown = 10;
+                   release_ms_from_pot(pots[3]));
+            report_countdown = 50;
         }
         report_countdown--;
-        sleep_ms(50);
+        sleep_ms(1);
     }
 }
+
+#if defined(PARTCH_MIDI_KICK)
+static void run_v11_midi_kick(void) {
+    midi_state_t midi = {.channel = 7};
+    uint8_t kick_step = 20;
+    uint8_t kick_velocity = 0;
+    uint64_t next_kick_step_at = 0;
+    uint64_t led_off_at = 0;
+
+    oscillator_init(&osc, 100.0f);
+    oscillator_set_controls(&osc, 100.0f, 2, 0.0f, 0.0f);
+    audio_running = true;
+    setup_i2s();
+    setup_midi();
+    printf("PCM5102A: MIDI kick ready on UART0 RX GP1\n");
+
+    while (1) {
+        uint64_t now = time_us_64();
+        if (led_off_at != 0 && now >= led_off_at) {
+            gpio_put(PIN_MIDI_LED, false);
+            led_off_at = 0;
+        }
+
+        while (uart_is_readable(uart0)) {
+            if (midi_process_byte(&midi, uart_getc(uart0)) && midi.gate) {
+                kick_step = 0;
+                kick_velocity = midi.velocity;
+                next_kick_step_at = now;
+                gpio_put(PIN_MIDI_LED, true);
+                led_off_at = now + 30000;
+            }
+        }
+
+        if (kick_step < 20 && now >= next_kick_step_at) {
+            float level = 0.30f * kick_velocity / 127.0f;
+            for (uint8_t i = 0; i < kick_step; i++) {
+                level *= 0.78f;
+            }
+            oscillator_set_freq(&osc, 45.0f + 55.0f * (19 - kick_step) / 19.0f);
+            oscillator_set_output_level(&osc, level);
+            kick_step++;
+            next_kick_step_at = now + 10000;
+            if (kick_step == 20) {
+                oscillator_set_output_level(&osc, 0.0f);
+            }
+        }
+
+        tight_loop_contents();
+    }
+}
+#endif
 #endif
 #endif
 
@@ -229,12 +444,40 @@ static void setup_i2s(void) {
     pio_sm_set_enabled(pio, sm, true);
 }
 
+#if defined(PARTCH_KICK_TEST)
+static void run_v11_kick_test(void) {
+    oscillator_init(&osc, 100.0f);
+    oscillator_set_controls(&osc, 100.0f, 2, 0.0f, 0.0f);
+    audio_running = true;
+    setup_i2s();
+    printf("PCM5102A: periodic kick test ready\n");
+
+    while (1) {
+        float level = 0.30f;
+        for (uint8_t step = 0; step < 20; step++) {
+            oscillator_set_freq(&osc, 45.0f + 55.0f * (19 - step) / 19.0f);
+            oscillator_set_output_level(&osc, level);
+            level *= 0.78f;
+            sleep_ms(10);
+        }
+        oscillator_set_output_level(&osc, 0.0f);
+        sleep_ms(300);
+    }
+}
+#endif
+
 int main(void) {
     stdio_init_all();
     sleep_ms(2000);  // Wait for USB serial connection
     printf("Partch: starting\n");
 
-#if defined(PARTCH_BOARD_basic_oscillator_v11)
+#if defined(PARTCH_MIDI_MONITOR)
+    run_midi_monitor();
+#elif defined(PARTCH_KICK_TEST)
+    run_v11_kick_test();
+#elif defined(PARTCH_MIDI_KICK)
+    run_v11_midi_kick();
+#elif defined(PARTCH_BOARD_basic_oscillator_v11)
     run_v11_bringup();
 #elif defined(PARTCH_BOARD_basic_oscillator_v11_ruby)
     oscillator_init(&osc, 440.0f);

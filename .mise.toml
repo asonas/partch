@@ -23,6 +23,23 @@ description = "Flash the Basic Oscillator v1.1 PCM5102A bring-up firmware"
 depends = ["v11:build"]
 run = "picotool load firmware/build-v11/partch.uf2 -f && picotool reboot"
 
+[tasks."v11:midi-monitor:build"]
+description = "Build the Basic Oscillator v1.1 MIDI input monitor"
+run = "cmake -B firmware/build-v11-midi-monitor -S firmware -DPARTCH_BOARD=basic_oscillator_v11_midi_monitor && cmake --build firmware/build-v11-midi-monitor -j$(sysctl -n hw.ncpu)"
+
+[tasks."v11:midi-monitor:flash"]
+description = "Flash the Basic Oscillator v1.1 MIDI input monitor"
+depends = ["v11:midi-monitor:build"]
+run = "picotool load firmware/build-v11-midi-monitor/partch.uf2 -f && picotool reboot"
+
+[tasks."v11:kick-test:build"]
+description = "Build the Basic Oscillator v1.1 periodic kick test"
+run = "cmake -B firmware/build-v11-kick-test -S firmware -DPARTCH_BOARD=basic_oscillator_v11_kick_test && cmake --build firmware/build-v11-kick-test -j$(sysctl -n hw.ncpu)"
+
+[tasks."v11:midi-kick:build"]
+description = "Build the Basic Oscillator v1.1 MIDI-triggered kick"
+run = "cmake -B firmware/build-v11-midi-kick -S firmware -DPARTCH_BOARD=basic_oscillator_v11_midi_kick && cmake --build firmware/build-v11-midi-kick -j$(sysctl -n hw.ncpu)"
+
 [tasks."v11:ruby:build"]
 description = "Build the Basic Oscillator v1.1 mruby/c firmware"
 run = "cmake -B firmware/build-v11-ruby -S firmware -DPARTCH_BOARD=basic_oscillator_v11_ruby && cmake --build firmware/build-v11-ruby -j$(sysctl -n hw.ncpu)"

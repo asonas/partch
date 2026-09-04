@@ -1,5 +1,7 @@
 #include "oscillator.h"
 
+#include <math.h>
+
 // 256-entry sine wavetable, 16-bit signed
 static const int16_t sine_table[WAVETABLE_SIZE] = {
         0,    804,   1607,   2410,   3211,   4011,   4807,   5601,
@@ -42,13 +44,20 @@ void oscillator_init(oscillator_t *osc, float freq) {
     osc->harmonic_mix = 0;
     osc->output_level = 32767;
     osc->harmonic_ratio = 2;
+    osc->harmonic_detune = 0.0f;
     oscillator_set_freq(osc, freq);
+}
+
+static void update_harmonic_phase_inc(oscillator_t *osc) {
+    float detune_ratio = powf(2.0f, osc->harmonic_detune / 1200.0f);
+    osc->harmonic_phase_inc =
+        (uint32_t)(osc->phase_inc * osc->harmonic_ratio * detune_ratio);
 }
 
 void oscillator_set_freq(oscillator_t *osc, float freq) {
     // phase_inc = (WAVETABLE_SIZE * freq / SAMPLE_RATE) in 16.16 fixed-point
     osc->phase_inc = (uint32_t)((freq * WAVETABLE_SIZE * 65536.0f) / SAMPLE_RATE);
-    osc->harmonic_phase_inc = osc->phase_inc * osc->harmonic_ratio;
+    update_harmonic_phase_inc(osc);
 }
 
 static uint16_t unit_to_q15(float value) {
@@ -69,7 +78,12 @@ void oscillator_set_harmonic_ratio(oscillator_t *osc, uint8_t harmonic_ratio) {
     }
 
     osc->harmonic_ratio = harmonic_ratio;
-    osc->harmonic_phase_inc = osc->phase_inc * harmonic_ratio;
+    update_harmonic_phase_inc(osc);
+}
+
+void oscillator_set_harmonic_detune(oscillator_t *osc, float cents) {
+    osc->harmonic_detune = cents;
+    update_harmonic_phase_inc(osc);
 }
 
 void oscillator_set_harmonic_mix(oscillator_t *osc, float harmonic_mix) {

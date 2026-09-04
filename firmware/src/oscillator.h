@@ -14,11 +14,13 @@ typedef struct {
     uint16_t harmonic_mix; // Q15: 0 = fundamental only, 32767 = harmonic only
     uint16_t output_level; // Q15: 32767 = full scale
     uint8_t harmonic_ratio;
+    float harmonic_detune;
 } oscillator_t;
 
 void oscillator_init(oscillator_t *osc, float freq);
 void oscillator_set_freq(oscillator_t *osc, float freq);
 void oscillator_set_harmonic_ratio(oscillator_t *osc, uint8_t harmonic_ratio);
+void oscillator_set_harmonic_detune(oscillator_t *osc, float cents);
 void oscillator_set_harmonic_mix(oscillator_t *osc, float harmonic_mix);
 void oscillator_set_output_level(oscillator_t *osc, float output_level);
 void oscillator_set_controls(oscillator_t *osc, float freq, uint8_t harmonic_ratio,

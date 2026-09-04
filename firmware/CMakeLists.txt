@@ -14,12 +14,18 @@ message(STATUS "Partch target board: ${PARTCH_BOARD}")
 
 set(PARTCH_V11 FALSE)
 if(PARTCH_BOARD STREQUAL "basic_oscillator_v11" OR
-   PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby")
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_monitor" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_kick_test" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_kick")
     set(PARTCH_V11 TRUE)
 endif()
 
 set(PARTCH_USE_MRUBYC TRUE)
-if(PARTCH_BOARD STREQUAL "basic_oscillator_v11")
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_monitor" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_kick_test" OR
+   PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_kick")
     set(PARTCH_USE_MRUBYC FALSE)
 endif()
 
@@ -88,6 +94,18 @@ if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_ruby")
     target_compile_definitions(partch PRIVATE PARTCH_RUBY=1)
 endif()
 
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_monitor")
+    target_compile_definitions(partch PRIVATE PARTCH_MIDI_MONITOR=1)
+endif()
+
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_kick_test")
+    target_compile_definitions(partch PRIVATE PARTCH_KICK_TEST=1)
+endif()
+
+if(PARTCH_BOARD STREQUAL "basic_oscillator_v11_midi_kick")
+    target_compile_definitions(partch PRIVATE PARTCH_MIDI_KICK=1)
+endif()
+
 target_link_libraries(partch
     pico_stdlib
     hardware_i2c
@@ -96,6 +114,7 @@ target_link_libraries(partch
     hardware_dma
     hardware_clocks
     hardware_irq
+    hardware_uart
 )
 
 if(PARTCH_USE_MRUBYC)
