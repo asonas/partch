@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980"><rect width="1280" height="980" fill="#fafaf7"/><style>text{font-family:Helvetica,Arial,sans-serif;fill:#253137} .small{font-size:13px} .note{font-size:15px}</style>
+<text x="44" y="46" font-size="28" style="fill:#253137">Basic Oscillator v5 / RP2350 direct mount</text>
+<text x="44" y="74" font-size="16" style="fill:#253137">配置検討 A案 · 2026-09-08 · 寸法単位 mm · 配線・製造用データではありません</text>
+<rect x="78.0" y="132.0" width="234" height="660" fill="#e5eee7" stroke="#56666a" stroke-width="1.3"/>
+<text x="77" y="117" font-size="16" style="fill:#253137">共通正面図（裏面部品も透過表示）</text>
+<text x="95" y="811" font-size="16" style="fill:#253137">39 × 110 mm / 4層案</text>
+<circle cx="99" cy="774" r="9.6" fill="#fafaf7" stroke="#56666a"/>
+<circle cx="99" cy="162" r="9.6" fill="#fafaf7" stroke="#56666a"/>
+<circle cx="291" cy="774" r="9.6" fill="#fafaf7" stroke="#56666a"/>
+<circle cx="291" cy="162" r="9.6" fill="#fafaf7" stroke="#56666a"/>
+<rect x="141.0" y="261.0" width="108" height="306" fill="#cbd3d5" stroke="#56666a" stroke-width="1.3"/>
+<text x="159" y="402" font-size="17" style="fill:#253137">Seed3</text>
+<text x="153" y="426" font-size="12" style="fill:#253137">18 × 51 silk</text>
+<rect x="269.7" y="370.5" width="30.599999999999998" height="183.0" fill="#d2d5d6" stroke="#56666a" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="267" y="354" font-size="11" style="fill:#253137">PANEL</text>
+<rect x="153.0" y="147.0" width="84" height="54" fill="#d2d5d6" stroke="#56666a" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="159" y="174" font-size="12" style="fill:#253137">POWER</text>
+<rect x="164.04" y="574.2" width="121.92" height="15.600000000000001" fill="#bbc7cc" stroke="#56666a" stroke-width="1.3"/>
+<text x="171" y="576" font-size="11" style="fill:#253137">MIDI socket</text>
+<path d="M117,600 L333,600" stroke="#a15644" fill="none" stroke-dasharray="5 4"/>
+<text x="340" y="606" font-size="13" style="fill:#253137">MIDIカード幅36の仮投影</text>
+<text x="340" y="624" font-size="13" style="fill:#253137">中心X=5の仮定では右へ3.5突出</text>
+<text x="340" y="642" font-size="13" style="fill:#253137">取付向き・幅方向オフセット未確定</text>
+<path d="M333,600 L334,606" stroke="#a15644" fill="none"/>
+<rect x="123.0" y="624.0" width="84" height="84" fill="#dbe6fb" stroke="#557192" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="125.4" y="666" font-size="10" style="fill:#253137">RP + core</text>
+<rect x="222.0" y="645.0" width="54" height="42" fill="#dbe6fb" stroke="#557192" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="224.4" y="666" font-size="10" style="fill:#253137">FLASH</text>
+<rect x="90.0" y="648.0" width="30" height="36" fill="#dbe6fb" stroke="#557192" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="92.39999999999999" y="666" font-size="10" style="fill:#253137">XTAL</text>
+<rect x="219.0" y="699.0" width="72" height="54" fill="#dbe6fb" stroke="#557192" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="221.4" y="726" font-size="10" style="fill:#253137">POWER</text>
+<rect x="174.0" y="741.0" width="42" height="30" fill="#dbe6fb" stroke="#557192" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="176.4" y="756" font-size="10" style="fill:#253137">BOOT</text>
+<rect x="117.0" y="705.0" width="60" height="24" fill="#f5dfb5" stroke="#a47425" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="119.4" y="717.0" font-size="10" style="fill:#253137">ESD/CC</text>
+<rect x="144.0" y="645.0" width="42" height="42" fill="#9cb3d8" stroke="#56666a" stroke-width="1.3"/>
+<text x="147" y="666" font-size="10" style="fill:#253137">RP2350</text>
+<rect x="114.0" y="735.0" width="66" height="30" fill="none" stroke="#cf6a33" stroke-width="1.3" stroke-dasharray="5 4"/>
+<rect x="116.91" y="735.9300000000001" width="60.17999999999999" height="28.14" fill="#f0cf92" stroke="#9f752e" stroke-width="1.3"/>
+<text x="123" y="750" font-size="11" style="fill:#253137">USB-C</text>
+<text x="340" y="683" font-size="15" style="fill:#253137">青：bottomの仮確保領域</text>
+<text x="340" y="708" font-size="15" style="fill:#253137">黄：top / USBは既存courtyard</text>
+<text x="340" y="733" font-size="15" style="fill:#253137">橙破線：操作基板の11 × 5開口</text>
+<text x="340" y="758" font-size="13" style="fill:#253137">RP本体7 × 7、周辺込み14 × 14を仮置き</text>
+<text x="340" y="780" font-size="13" style="fill:#253137">灰：既存シルク／ソケット。全体積ではない</text>
+<text x="650" y="117" font-size="20" style="fill:#253137">USB断面（USB軸を通る概念図）</text>
+<text x="650" y="145" font-size="16" style="fill:#253137">H=10 / 操作基板厚t=1.6 は仮定</text>
+<text x="650" y="170" font-size="14" style="fill:#253137">gは基板表面間の自由間隔。嵌合高さとの一致は要確認</text>
+<text x="650" y="200" font-size="18" style="fill:#253137">g = 8 mm   →   突出量 +0.4 mm</text>
+<rect x="1120" y="217" width="32" height="125" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="928.0" y="217" width="32" height="29" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="928.0" y="320" width="32" height="22" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="920" y="252" width="200" height="60" fill="#efd19e" stroke="#a47425" stroke-width="1.3"/>
+<path d="M920,254 L920,310" stroke="#473b29" fill="none"/>
+<path d="M928.0,210 L928.0,347" stroke="#a15644" fill="none" stroke-dasharray="5 4"/>
+<path d="M960,358 L1120,358" stroke="#53646a" fill="none"/>
+<path d="M960,352 L960,364" stroke="#53646a" fill="none"/>
+<path d="M1120,352 L1120,364" stroke="#53646a" fill="none"/>
+<text x="1025.0" y="381" font-size="14" style="fill:#253137">8</text>
+<text x="650" y="272" font-size="16" style="fill:#253137">前面 ←</text>
+<text x="650" y="297" font-size="14" style="fill:#253137">プラグ挿入 →</text>
+<text x="873.0" y="410" font-size="14" style="fill:#253137">操作基板</text>
+<text x="1110" y="410" font-size="14" style="fill:#253137">interface</text>
+<text x="650" y="468" font-size="18" style="fill:#253137">g = 11 mm   →   突出量 -2.6 mm</text>
+<rect x="1120" y="485" width="32" height="125" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="868.0" y="485" width="32" height="29" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="868.0" y="588" width="32" height="22" fill="#759b82" stroke="#56666a" stroke-width="1.3"/>
+<rect x="920" y="520" width="200" height="60" fill="#efd19e" stroke="#a47425" stroke-width="1.3"/>
+<path d="M920,522 L920,578" stroke="#473b29" fill="none"/>
+<path d="M868.0,478 L868.0,615" stroke="#a15644" fill="none" stroke-dasharray="5 4"/>
+<path d="M900,626 L1120,626" stroke="#53646a" fill="none"/>
+<path d="M900,620 L900,632" stroke="#53646a" fill="none"/>
+<path d="M1120,620 L1120,632" stroke="#53646a" fill="none"/>
+<text x="995.0" y="649" font-size="14" style="fill:#253137">11</text>
+<text x="650" y="540" font-size="16" style="fill:#253137">前面 ←</text>
+<text x="650" y="565" font-size="14" style="fill:#253137">プラグ挿入 →</text>
+<text x="813.0" y="678" font-size="14" style="fill:#253137">操作基板</text>
+<text x="1110" y="678" font-size="14" style="fill:#253137">interface</text>
+<text x="650" y="725" font-size="15" style="fill:#253137">別の化粧パネルがあれば、その距離dも差し引く。</text>
+<text x="650" y="750" font-size="18" style="fill:#253137">突出量 = H − g − t − d</text>
+<text x="650" y="782" font-size="14" style="fill:#253137">Hの実装面基準・公差、プラグ外装の当たりは未確認。</text>
+<path d="M44,843 L1236,843" stroke="#c8ceca" fill="none"/>
+<text x="44" y="876" font-size="20" style="fill:#253137">判定：平面配置の候補あり。高さはg=8側を優先して実寸確認。</text>
+<text x="44" y="909" font-size="15" style="fill:#253137">未検証：全既存部品・貫通脚・カード着脱・USB挿抜・化粧パネル・配線・電源ノイズ。</text>
+<text x="44" y="937" font-size="14" style="fill:#253137">根拠と座標表：basic-oscillator-v5-rp2350-layout.md</text>
+</svg>
