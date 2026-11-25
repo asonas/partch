@@ -43,9 +43,9 @@ export function RackPowerBlock({
         schX={-12}
         schY={8}
       />
-      <trace from=".D_RACK_P12_PROTECT > .pin1" to="net.P12V" />
+      <trace from=".D_RACK_P12_PROTECT > .anode" to="net.P12V" />
       <trace
-        from=".D_RACK_P12_PROTECT > .pin2"
+        from=".D_RACK_P12_PROTECT > .cathode"
         to="net.P12V_PROTECTED"
       />
 
@@ -58,10 +58,10 @@ export function RackPowerBlock({
         schY={-8}
       />
       <trace
-        from=".D_RACK_M12_PROTECT > .pin1"
+        from=".D_RACK_M12_PROTECT > .anode"
         to="net.M12V_PROTECTED"
       />
-      <trace from=".D_RACK_M12_PROTECT > .pin2" to="net.M12V" />
+      <trace from=".D_RACK_M12_PROTECT > .cathode" to="net.M12V" />
 
       <capacitor
         name="C_RACK_P12_BULK"
@@ -291,8 +291,8 @@ export function SeedVinOring({
         schX={0}
         schY={2}
       />
-      <trace from=".D_SEED_RACK > .pin1" to="net.RACK_5V" />
-      <trace from=".D_SEED_RACK > .pin2" to="net.SEED_VIN" />
+      <trace from=".D_SEED_RACK > .anode" to="net.RACK_5V" />
+      <trace from=".D_SEED_RACK > .cathode" to="net.SEED_VIN" />
 
       <B5819W
         name="D_SEED_USB"
@@ -302,8 +302,8 @@ export function SeedVinOring({
         schX={0}
         schY={-2}
       />
-      <trace from=".D_SEED_USB > .pin1" to="net.USB_5V" />
-      <trace from=".D_SEED_USB > .pin2" to="net.SEED_VIN" />
+      <trace from=".D_SEED_USB > .anode" to="net.USB_5V" />
+      <trace from=".D_SEED_USB > .cathode" to="net.SEED_VIN" />
     </group>
   )
 }

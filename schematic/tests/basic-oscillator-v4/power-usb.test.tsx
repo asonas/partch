@@ -266,10 +266,10 @@ describe("Basic Oscillator v4 rack power", () => {
     ).toHaveLength(2)
     expect(traces).toEqual(
       expect.arrayContaining([
-        ".D_RACK_P12_PROTECT > .pin1 to net.P12V",
-        ".D_RACK_P12_PROTECT > .pin2 to net.P12V_PROTECTED",
-        ".D_RACK_M12_PROTECT > .pin1 to net.M12V_PROTECTED",
-        ".D_RACK_M12_PROTECT > .pin2 to net.M12V",
+        ".D_RACK_P12_PROTECT > .anode to net.P12V",
+        ".D_RACK_P12_PROTECT > .cathode to net.P12V_PROTECTED",
+        ".D_RACK_M12_PROTECT > .anode to net.M12V_PROTECTED",
+        ".D_RACK_M12_PROTECT > .cathode to net.M12V",
       ]),
     )
     expect(
@@ -444,8 +444,8 @@ describe("Basic Oscillator v4 USB device port", () => {
         [
           {
             componentName: "D_SEED_RACK",
-            fromPin: "pin1",
-            toPin: "pin2",
+            fromPin: "anode",
+            toPin: "cathode",
           },
         ],
       ),
@@ -458,8 +458,8 @@ describe("Basic Oscillator v4 USB device port", () => {
         [
           {
             componentName: "D_SEED_USB",
-            fromPin: "pin1",
-            toPin: "pin2",
+            fromPin: "anode",
+            toPin: "cathode",
           },
         ],
       ),
@@ -500,8 +500,8 @@ describe("Basic Oscillator v4 USB device port", () => {
         [
           {
             componentName: "D_SEED_RACK",
-            fromPin: "pin1",
-            toPin: "pin2",
+            fromPin: "anode",
+            toPin: "cathode",
           },
         ],
       ),
@@ -550,8 +550,8 @@ describe("Basic Oscillator v4 power and USB integration", () => {
         [
           {
             componentName: "D_RACK_P12_PROTECT",
-            fromPin: "pin1",
-            toPin: "pin2",
+            fromPin: "anode",
+            toPin: "cathode",
           },
         ],
       ),
@@ -560,8 +560,8 @@ describe("Basic Oscillator v4 power and USB integration", () => {
       hasPowerPath(circuitJson, "P12V_PROTECTED", "P12V", [
         {
           componentName: "D_RACK_P12_PROTECT",
-          fromPin: "pin1",
-          toPin: "pin2",
+          fromPin: "anode",
+          toPin: "cathode",
         },
       ]),
     ).toBeFalse()
@@ -573,8 +573,8 @@ describe("Basic Oscillator v4 power and USB integration", () => {
         [
           {
             componentName: "D_RACK_M12_PROTECT",
-            fromPin: "pin1",
-            toPin: "pin2",
+            fromPin: "anode",
+            toPin: "cathode",
           },
         ],
       ),
@@ -583,8 +583,8 @@ describe("Basic Oscillator v4 power and USB integration", () => {
       hasPowerPath(circuitJson, "M12V", "M12V_PROTECTED", [
         {
           componentName: "D_RACK_M12_PROTECT",
-          fromPin: "pin1",
-          toPin: "pin2",
+          fromPin: "anode",
+          toPin: "cathode",
         },
       ]),
     ).toBeFalse()

@@ -6,6 +6,7 @@ export const B5819W = (props: DiodeProps) => {
   return (
     <diode
       name={name}
+      pinLabels={{ pin1: "cathode", pin2: "anode" }}
       supplierPartNumbers={{
   "jlcpcb": [
     "C64885"
