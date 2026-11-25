@@ -1,36 +1,48 @@
 # Basic Oscillator v5
 
-Basic Oscillator v5 separates the control plane from the Seed3 DSP plane. A removable XIAO RP2350 control card runs PicoRuby/R2P2, builds Graph IR, and sends it to the removable Seed3 over a 1 Mbps 8N1 UART.
+[2026年9月8日時点の設計状況と再開手順](basic-oscillator-v5-design-status-2026-09-08.md)に、設計判断、実装内容、配線後の未解消エラー、発注前の残作業をまとめている。
 
-## Board set
+現行v5はpanel-pcbにRP2350A制御回路を直接表面実装し、interface-pcbのSeed3 DSP回路と接続する。
+両基板ともSMTはtopの片面に集約する。MIDI IN／THRUは維持する。
+RP2350はPicoRuby/R2P2とGraph IR、Seed3は音声・ポット・MIDIを担当する。
+回路設計と初期配置の段階であり、配線・製造データは未完成。
 
-- `basic-oscillator-v5-panel-pcb.circuit.tsx`: 39 mm front panel PCB derived from v4. Its USB opening belongs only to the XIAO RP2350.
-- `basic-oscillator-v5-interface-pcb.circuit.tsx`: rack power, Seed3, v4 MIDI card, panel connector, and the female XIAO-card socket.
-- `basic-oscillator-v5-xiao-control-card-pcb.circuit.tsx`: removable XIAO RP2350 socket, BAT supply, UART, and test points.
+## 基板構成
 
-v4 files and contracts remain unchanged.
+- `basic-oscillator-v5-panel-pcb.circuit.tsx`：39×110mm、4層の操作・制御基板。中央にRP2350、従来の下部位置(-8,-48)に垂直USB-Cを実装する。直接実装のため操作基板のUSB cutoutは閉じた。
+- `basic-oscillator-v5-interface-pcb.circuit.tsx`：Rack電源、Seed3、MIDIカード、操作基板接続。mainのtscircuitで両基板を確認する。
+- `basic-oscillator-v5-xiao-control-card-pcb.circuit.tsx`：以前のXIAOカード案を参照用に保持。現行interfaceには接続しない。
 
-## Fixed interfaces
+## 電源とUART
 
-The keyed 2x3, 2.54 mm control-card connector has two `RACK_5V` pins, two `DGND` pins, `XIAO_TX`, and `XIAO_RX`. The interface board uses a female socket; the card uses a male header. Pin 1 and the panel direction are marked on both boards.
+USB VBUSとRack 5Vを逆流防止ダイオードでOR接続し、制御専用3.3Vを生成する。
+USBのみでSeed3には給電しない。
+GPIO0 TX→Seed3 D1、GPIO1 RX←Seed3 D2を受信側電源のバッファ経由で接続する。
+初期検証は現行ファームウェアに合わせ115,200 baud、8N1とする。
+Seed3の更新はモジュール自身のUSBで行う。
 
-XIAO D6/GPIO0 TX connects to Seed3 D1/USART3 RX. Seed3 D2/USART3 TX connects to XIAO D7/GPIO1 RX. Both endpoints use 3.3 V logic and share DGND.
+## 確定前の項目
 
-## Power and USB
+USB口を最前面パネルより少し突出させる方針で、暫定目標は0.5〜1mm。
+USBは操作基板のtopから直接前面へ向ける。旧interface基板からの高さ計算は適用せず、操作基板topから化粧パネル前面までの距離で選定する。
+アナログ入力、AGND/V3V3A、音声出力、LED駆動の詳細は今回のRP2350回路追加の対象外。
 
-Rack 5 V is regulated to 3.6 V by `TLV75536PDBVR`, then passed through the reverse-current-blocking `LM66100DCKR` to the XIAO BAT contact. The XIAO VBUS/5V header is deliberately unconnected, so USB VBUS cannot feed the rack rail. USB insertion may reboot the XIAO, but does not power or reset the Seed3.
+部品選定、寸法の根拠、検証結果、製造前の条件は[RP2350直接実装・配置検討](basic-oscillator-v5-rp2350-layout.md)を参照。
 
-There is no battery and the XIAO module must not be modified. Seed3 firmware updates use the Seed3 USB connector after removing its module.
+## 基板間接続
 
-## First-build boundary
+既存24ピンJ_PANELはMIDI・ポット・音声・LED用に保持する。
+電源・UART用に別の6ピンJ_CONTROLを追加する。共通正面座標で中心(0,-43)、ピン間隔2.54mm。
+panelはbottomのソケット、interfaceはtopのヘッダーを想定する。現状は貫通穴の電気的フットプリントで、嵌合高さ・極性キー付き部品の選定は未完了。
 
-This implementation fixes the card, rack/BAT power, UART, USB opening, removable connectors, and board outlines. Analog pot filtering, AGND/V3V3A treatment, audio output refinement, and the status LED drive remain a later electrical pass after 3D placement confirms the USB opening and spacer position.
+| ピン | 信号 | 役割 |
+| --- | --- | --- |
+| 1 | RACK_5V | interface→panelの制御電源 |
+| 2 | DGND | デジタルGND |
+| 3 | SEED_RX | panelのバッファ出力→Seed3 D1 |
+| 4 | SEED_TX | Seed3 D2→panelの受信バッファ |
+| 5 | V3V3D | Seed3の3.3V→panel上のSeed3向けUARTバッファと送信線プルアップ |
+| 6 | DGND | デジタルGND |
 
-## Fabrication gate
-
-The current files are electrical and placement prototypes, not fabrication release files. Do not order the boards until both mechanical items below are closed:
-
-- replace the electrical 2x3 footprint with the selected physically polarized right-angle male/female connector pair and add the spacer fixing feature;
-- select a spring contact whose working height matches the chosen 1x7 XIAO sockets, then replace the rear BAT/GND landing pads with that part's footprint.
-
-The BAT/GND centers already follow Seeed's official `XIAO-RP2350-DIP` footprint in the USB-up frame. The front USB cutout must still be checked against the connector stack in 3D and moved if required.
+RP2350用3.3VとSeed3の3.3Vは直結しない。J_CONTROLは旧XIAOカードコネクタとは非互換。
+J_PANELとJ_CONTROLを同時に嵌合できる部品高さ、許容差、取り付け方法を確認する。

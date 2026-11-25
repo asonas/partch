@@ -1,89 +1,93 @@
-# Basic Oscillator v5 RP2350直接実装・配置検討
+# Basic Oscillator v5 RP2350片面実装・配置検討
 
-2026-09-08。A案の機械配置検討。電気回路・配線・製造データは未作成。
+2026-09-08。MIDI IN／THRUを維持し、RP2350をpanel-pcbへ移した電気回路と初期配置。配線・製造データは未完成。
 
-![配置案とUSB断面](basic-oscillator-v5-rp2350-layout.svg)
+## 現行構成
 
-## 構成
+- panel-pcb：39×110mm、4層。RP2350と全SMT部品をtopへ集約。ポット・ジャックと同じ側から実装する。2層から4層への変更は、RP2350・USBの配線と連続GND面を確保するための設計案。
+- interface-pcb：39×110mm、4層。Rack電源、Seed3、MIDIカード接続を保持し、SMTはtopのみ。
+- 基板間：既存24ピンJ_PANELを保持し、別の6ピンJ_CONTROLで電源・UARTを接続する。[ピン表](basic-oscillator-v5.md#基板間接続)
+- [MIDIを維持する判断](basic-oscillator-v5-input-options.md)：MIDIキーボードで使い始められることを優先する。
 
-39×110mmのv5インターフェース基板へRP2350Aと前面向きの垂直USB-Cを載せる。
-XIAO制御カードとJ_XIAO_CARDを取り除き、Seed3、MIDIカード、操作基板の接続位置を維持する案である。
-USB-Cはインターフェース基板のtop、RP2350と主要周辺部品はbottomに置く。
-図は操作基板から透かした共通正面座標で、bottomの製造ビューのような左右反転はしていない。
+JLCPCBの片面PCBAを前提に配置するが、採用品の対応状況、部品代、2基板のセットアップ費を含む見積もりは未取得。
+THTジャック・ポット・コネクタの実装方法はSMT片面化とは別に決める。[JLCPCB実装条件](https://jlcpcb.com/capabilities/pcb-assembly-capabilities)
 
-RP2350はRuby／USB／Graph IRを担当し、ポット・MIDI・音声はSeed3に残す。
-UARTはGPIO0 TX→Seed3 D1、GPIO1 RX←Seed3 D2、3.3Vロジックとする。
-初期検証は現行ファームウェアの115,200 baud、8N1を使う（旧v5基板文書の1Mbpsとは異なる）。
+## panelの配置
 
-## 平面配置の候補
+単位mm、原点は基板中心。共通正面座標で+Yが上。
 
-単位mm、原点は基板中心、+Yは上。周辺回路の矩形は配置予算であり、部品実装済みの証明ではない。
-
-| 対象 | 中心X,Y | 幅×高さ | 面・寸法の扱い |
-| --- | --- | --- | --- |
-| USB-C | -8,-48 | 約10.03×4.69 | top。既存importのcourtyard外接寸法、図では中心を丸めている |
-| 操作基板USB開口 | -8,-48 | 11×5 | 既存cutout |
-| RP2350＋コア電源・デカップリング | -5,-34 | 14×14 | bottom。仮の確保領域、7×7のMCU本体を内包 |
-| QSPIフラッシュ | 9,-34 | 9×7 | bottom。パッケージと配線余地の仮予算 |
-| 水晶・負荷部品 | -15,-34 | 5×6 | bottom。仮予算 |
-| 5V電源選択＋3.3Vレギュレータ | 10,-44 | 12×9 | bottom。部品未選定 |
-| ESD＋CC抵抗 | -8,-42.5 | 10×4 | top。USB直近の仮予算 |
-| BOOTSEL／RESET | 0,-49 | 7×5 | bottom。操作・配線余地は未確定 |
-
-既存Seed3の18×51mmシルク外形はY=-17.5まで、MIDIソケットのcourtyardはY=-21.3まで。
-RP2350確保領域の上端Y=-27との間にはそれぞれ9.5mm、5.7mmの平面余裕がある。
-これはシルク／ソケットとの距離であり、Seed3実物の最大外形、MIDIカード上の部品、着脱工具とのクリアランスではない。
-MIDIカードは背面へ立つ36×18mmの基板で、図ではソケットとカード幅方向の投影を区別する。
-カード幅は基板幅39mmに近いため、挿す向き・横への張り出しは既存設計側も含めて3D確認を要する。
-
-USB開口とcourtyardの差は片側X約0.48mm、Y約0.15mmしかない。
-courtyardは筐体の挿入寸法ではないため、この差を嵌合クリアランスと解釈してはならない。
-メーカー寸法図で金属シェル、固定脚、樹脂、許容差を確認して開口を決める。
-
-## 高さ方向の成立条件
-
-図のgはインターフェース基板topから操作基板裏面までの自由間隔である。
-既存仕様の「嵌合高さ8〜11mm」がこのgに一致するかは、採用コネクタの図面で確認する必要がある。
-操作基板厚t=1.6mm、USB高さH=10mmは検討用の仮定。Hは型番H10.0に基づく公称候補で、メーカー寸法図の実装面基準高さは未確認。
-
-USB口の操作基板表面からの突出量は `H - g - t`。
-
-| 自由間隔g | 突出量（H=10、t=1.6） | 解釈 |
+| 対象 | 中心X,Y | 備考 |
 | --- | --- | --- |
-| 8mm | +0.4mm | 操作基板表面よりわずかに出る候補 |
-| 11mm | -2.6mm | 操作基板表面から奥まる |
+| RP2350A | -5,7 | 下段ポットとMIDIジャックの間 |
+| 16MB QSPIフラッシュ | 7,7 | MCU右側 |
+| 12MHz水晶 | -14,7 | MCU左側 |
+| コア電源インダクタ | -3,0 | MCU下側、配線時に電源ループを確認 |
+| 垂直USB-C | -8,-48 | 口の位置を従来どおり維持。panelへ直接実装するためcutoutは不要 |
+| USB ESD | -15,-42 | USB近傍 |
+| 3.3V LDO | -15,-22 | ジャック左側 |
+| UARTバッファ | -3,-22 / 3,-22 | MIDIと音声ジャックの間 |
+| 電源ORダイオード | -15,-1 / -15,-4 | 中央左側 |
+| J_CONTROL | 0,-43 | panel裏面、interface表面で嵌合 |
+| BOOT / RUN | 0,22 / 3,-51 | BOOTは下段ポット間、RUNは下部。化粧パネル装着時のアクセスは未確定 |
 
-別の化粧パネルがある場合、操作基板表面から化粧パネル表面までの距離dをさらに差し引く。
-例えばd=2mmならg=8でも1.6mm奥まる。プラグ外装が先に当たらないかの確認が必要。
-このため現段階では8mm側を第一候補とするが、コネクタ／スペーサーの型番は確定しない。
-奥まりが許容できなければ、実装高さの高い垂直USB-Cを選び直すか、開口・スタックを変更する。
-パネル裏奥行き40mm以下の条件も、Seed3・MIDIカードを含む最大実装高で別途確認する。
+主要部品は中央に収めたが、周辺部品のすべてを中央の空き領域へ詰める配置にはしなかった。
+電源とUART、スイッチを下部にも分散し、SMT片面化を優先した。
+既存ポット・MIDI・音声・LED・取付穴の位置は維持する。
 
-## 回路へ進む際の条件
+## USBの高さ
 
-- 電源はUSB 5VとRack 5Vの逆流防止・選択後に制御専用3.3Vを生成する。USBのみではSeed3を給電しない。
-- USBのみ／Rackのみで片側MCUが無給電になるため、UART経由の回り込みも選定部品とデータシートで確認する。
-- RP2350のコア電源・水晶・デカップリングは公式Minimal Boardの部品と近接配置を基準とする。14×14mmに収まらなければ領域を広げる。
-- USB D+/D−はMCU近傍に27Ωを置き、連続GND面上で短く配線する。v3の直結／v4の0Ωは転用しない。
-- BOOTSEL、RESET、SWDIO／SWCLK／GND／3.3V参照パッドを確保する。SWDパッド位置は部品配置時に決める。
-- フラッシュ容量・品種を選んでからR2P2のボード定義と保存領域を設定する。XIAO用バイナリの無変更利用は前提にしない。
+USB口を最前面の化粧パネルから少し突出させる。突出量0.5〜1mmは暫定目標。
+今回のUSBはpanel-pcb自体へ載るため、旧interface配置で使った基板間隔gの差し引きは不要。
+panelの実装面から化粧パネル前面までの距離をdとすると、突出量は`p = H - d`。
+SHOU HAN図面のH=10.00±0.25mmを使い、名目p=0.75mmならd=9.25mmが出発点になる。
+これは寸法計算であり、ポット・ジャックの取付高さ、着座状態、パネル厚・公差を含む適合は未確認。
+USB口と化粧パネル開口の平面位置は従来の(-8,-48)を維持する。化粧パネル製造データは今回作成していない。
+[USBメーカー寸法図](https://datasheet.lcsc.com/datasheet/pdf/db97efaf5a2fadc39da99ed34a93d8f2.pdf?productCode=C3151747)
 
-## 確認結果と次の検証
+## 電気回路
 
-候補矩形は基板外形内にあり、同面の新規確保領域同士は重ならない。
-図は配線、全既存部品のcourtyard、貫通脚、工具、プラグの干渉を検証していない。
-現時点の結論は「下部に配置を検討できる空間があり、USB高さは8mm側のスタックを優先して実寸確認する」である。
+RP2350A、W25Q128JVSIQ、ABM8-272-T3、3.3µHコア電源、BOOT／RUNとSWDパッドを保持する。
+USBには独立したCC抵抗5.1kΩ、USBLC6-2SC6、MCU側27Ωを置く。
+USB VBUSとRack 5VをB5819WでOR接続し、TLV75533PDBVRでRP2350専用3.3Vを生成する。
+GPIO2のVBUS検出と16MBフラッシュのボード定義はファームウェア側の作業として残る。
 
-次はUSB-Cのメーカー寸法図、操作基板と化粧パネルの関係、嵌合高さを決め、実物コネクタと仮パネルで挿抜確認する。
-その後、公式電源レイアウトを含む実フットプリント配置、電気回路、配線・DRCへ進む。
+UARTバッファ2個はpanel上に置く。Seed3向けバッファはJ_CONTROL pin5経由のSeed3 V3V3Dで給電し、RP2350向けバッファはRP_3V3で給電する。
+SN74LVC1G125のIoffはVCC=0時の分離に使用する。OEはGND固定であり、電源遷移途中の状態は実機検証が必要。
+初期UARTは115,200 baud、8N1。ファームウェアとアナログ入出力回路の詳細は今回変更していない。
+[TIバッファ資料](https://www.ti.com/lit/ds/symlink/sn74lvc1g125.pdf)、[TI LDO資料](https://www.ti.com/lit/ds/symlink/tlv755p.pdf)、[RP2350設計ガイド](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008280-DS-2-hardware-design-with-rp2350.pdf)
 
-## 根拠
+## 検証と製造前の条件
 
-- [v5 interface](../../basic-oscillator-v5-interface-pcb.circuit.tsx)：外形、Seed3、MIDI、カード接続位置。
-- [v5 panel](../../basic-oscillator-v5-panel-pcb.circuit.tsx)：USB開口と取付穴。
-- [USB-C import](../../imports/TYPE_C_16PLC_H10_0.tsx)：courtyard、貫通パッド、部品番号。
-- [Seed3 socket](../../components/basic-oscillator-v4/daisy-seed3-socket.tsx)、[MIDI contract](../../contracts/basic-oscillator-v4-midi-card.json)：描画の既存部品外形。
-- [パネル接続仕様](../../../docs/modules/basic-oscillator-v4-panel-interface.md)：8〜11mm嵌合高さ、40mm奥行き。
-- [v5.1 firmware](../../../docs/modules/basic-oscillator-v5-1-firmware.md)：UART実機確認速度。
-- [JLCPCB C3151747](https://jlcpcb.com/partdetail/SHOUHAN-TYPE_C_16PLC_H100/C3151747)：垂直USB-C候補。寸法PDFは取得できず、高さの基準面・公差は未確認。
-- [Raspberry Pi Hardware design with RP2350](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008280-DS-1-hardware-design-with-rp2350.pdf?disposition=inline)：電源・USBの設計基準。
+v5接続テスト10件成功。両基板のSMTがtopのみであること、USB口の従来位置の維持と操作基板cutoutの削除、J_CONTROLの6ピンのネットと物理位置の対応、MIDI経路を確認した。
+回路生成上の配置・接続エラーは解消した。両基板とも`routingDisabled`であり、配線後DRCの完了を意味しない。
+全体TypeScript検査には既存archive等の型エラーがある。変更ファイルの型エラーは検出されていない。
+
+製造前にはコネクタの部品選定・嵌合、THT部品の本体と工具の干渉、USBの挿抜、40mm奥行きを実物寸法で確認する。
+QFN露出パッド、コア電源ループ、デカップリング、水晶、USB差動配線を配置と合わせて仕上げ、電源とUARTの実機検証を行う。
+全SMTのJLC部品番号、BOM／CPL、THT後付け工程、総額見積もりの確定は未完了。
+
+## オートルーティング検証（2026-09-08）
+
+表示用の`routingDisabled`を変更せず、検証スクリプトでboardの設定をfalseに上書きして実配線を生成した。
+
+```sh
+mise exec -- bun scripts/check-v5-routing.ts panel
+mise exec -- bun scripts/check-v5-routing.ts interface
+```
+
+| 基板 | 生成したPCB trace数 | エラー |
+| --- | --- | --- |
+| interface | 54 | 0 |
+| panel | 168 | ビアクリアランス1件 |
+
+panelは`pcb_via_38`と`pcb_via_54`の間隔で`pcb_via_clearance_error`を検出した。
+中心はX=-4.989、Y=1.508mm、要求クリアランス0.1mmに対し実際は-0.186mmで、ビアが重なる結果になっている。
+この配線結果は未修正で、panelの配線後検証は不合格。配線前の配置・接続テスト成功とは区別する。
+
+生成結果は`dist/v5-routing-panel/`と`dist/v5-routing-interface/`の`circuit.json`、`errors.json`へ保存する。
+スクリプトは配線が0本、エラーあり、または180秒以内に完了しない場合に失敗終了する。
+今回の検証は現在定義されたネットとtscircuitの検査範囲を対象とする。回路の機能網羅性、USB差動インピーダンス、電源ループの品質、製造業者のDRCを保証しない。
+
+## 初期案の記録
+
+[旧interface直接実装の配置予算図](basic-oscillator-v5-rp2350-layout.svg)は初期検討の記録として保持する。現行の部品位置・USB断面を表す図ではない。
