@@ -1,0 +1,92 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# ゲームパッドで和音を演奏し、USB MIDI で Seed3 へ送る。
+#   bin/play --list-midi                    MIDIの送信先を一覧する
+#   bin/play --demo                         コード進行を自動で鳴らす（Seed3単体の確認用）
+#   bin/play --mapping mappings/pro3-x.rb   ゲームパッドで演奏する
+# 共通オプション: --midi PATTERN（送信先名の正規表現、既定は Daisy）、--key C / --key G 等
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "optparse"
+require "gamepad_chord/chord_engine"
+require "gamepad_chord/performer"
+require "gamepad_chord/stick_quantizer"
+require "gamepad_chord/core_midi"
+
+KEYS = %w[C C# D D# E F F# G G# A A# B].freeze
+
+options = { midi: "Daisy", key: "C" }
+OptionParser.new do |parser|
+  parser.on("--list-midi") { options[:list_midi] = true }
+  parser.on("--demo") { options[:demo] = true }
+  parser.on("--mapping PATH") { |value| options[:mapping] = value }
+  parser.on("--midi PATTERN") { |value| options[:midi] = value }
+  parser.on("--key KEY", KEYS) { |value| options[:key] = value }
+end.parse!
+
+if options[:list_midi]
+  puts GamepadChord::CoreMIDI.destination_names
+  exit
+end
+
+midi = GamepadChord::CoreMIDI::Output.new(Regexp.new(options[:midi], Regexp::IGNORECASE))
+engine = GamepadChord::ChordEngine.new(key_root: KEYS.index(options[:key]))
+performer = GamepadChord::Performer.new(engine: engine)
+puts "MIDI: #{midi.name} / key: #{options[:key]}"
+
+send_events = lambda do |events|
+  events.each do |kind, note, velocity|
+    kind == :on ? midi.note_on(note, velocity) : midi.note_off(note)
+  end
+end
+
+trap("INT") { throw :stop }
+catch(:stop) do
+  if options[:demo]
+    progression = [[1, :center], [6, :center], [4, :center], [5, :right],
+                   [1, :up_right], [3, :down], [4, :up], [5, :center]]
+    loop do
+      progression.each do |degree, direction|
+        events = performer.update([degree], direction)
+        puts format("%d %-10s %s", degree, direction, performer.sounding.inspect)
+        send_events.call(events)
+        sleep 0.9
+        send_events.call(performer.update([], :center))
+        sleep 0.1
+      end
+    end
+  end
+
+  abort "--demo か --mapping を指定する" unless options[:mapping]
+
+  require "gamepad_chord/hid"
+  require "gamepad_chord/report_mapping"
+  mapping = GamepadChord::ReportMapping.load(options[:mapping])
+  device = GamepadChord::HID.devices.find do |candidate|
+    candidate.vendor_id == mapping.vendor_id && candidate.product_id == mapping.product_id
+  end
+  abort format("ゲームパッドが見つからない: %04x:%04x", mapping.vendor_id, mapping.product_id) unless device
+
+  handle = GamepadChord::HID::Handle.new(device.path)
+  stick = GamepadChord::StickQuantizer.new
+  puts "gamepad: #{device.label} / mapping: #{mapping.name}"
+  loop do
+    report = handle.read(5)
+    next unless report
+
+    decoded = mapping.decode(report)
+    next unless decoded
+
+    degrees, (x, y) = decoded
+    events = performer.update(degrees, stick.update(x, y))
+    next if events.empty?
+
+    send_events.call(events)
+    puts format("%-12s %-10s %s", degrees.inspect, stick.direction, performer.sounding.inspect)
+  end
+end
+
+send_events.call(performer.all_off)
+midi.all_notes_off
+puts "\nstopped"

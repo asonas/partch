@@ -1,0 +1,54 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# ゲームパッドのHIDレポートを調べる。
+#   bin/hid-dump            接続中のHIDデバイスを一覧する
+#   bin/hid-dump 3          一覧の3番を開き、変化したレポートを表示する
+#   bin/hid-dump 3 --log x  表示と同じ内容をファイルにも書く
+# 変化したバイトは [..] で囲んで表示する。ボタンを1つずつ押し、どのバイトのどのビットが変わるかを記録する。
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "gamepad_chord/hid"
+
+devices = GamepadChord::HID.devices
+if ARGV.empty?
+  devices.each_with_index do |device, index|
+    mark = device.gamepad? ? "*" : " "
+    puts format("%s %2d  %s", mark, index, device.label)
+  end
+  puts "\n* = Generic Desktop の Joystick/Gamepad。番号を引数にして開く。"
+  puts "ゲームパッドが出てこない場合は、コントローラーの接続モードを切り替えて再実行する。"
+  exit
+end
+
+device = devices.fetch(Integer(ARGV[0]))
+log_index = ARGV.index("--log")
+log = log_index ? File.open(ARGV.fetch(log_index + 1), "w") : nil
+emit = lambda do |line|
+  puts line
+  log&.puts(line)
+end
+
+handle = GamepadChord::HID::Handle.new(device.path)
+emit.call("device: #{device.label}")
+descriptor = handle.report_descriptor
+emit.call("report descriptor (#{descriptor.length} bytes): #{descriptor.map { |b| format('%02x', b) }.join(' ')}")
+emit.call("Ctrl-C で終了")
+
+previous = nil
+trap("INT") { throw :stop }
+catch(:stop) do
+  loop do
+    report = handle.read(50)
+    next if report.nil? || report == previous
+
+    cells = report.each_with_index.map do |byte, index|
+      hex = format("%02x", byte)
+      previous && previous[index] != byte ? "[#{hex}]" : " #{hex} "
+    end
+    emit.call(format("%7.3f len=%-3d %s", Process.clock_gettime(Process::CLOCK_MONOTONIC) % 1000, report.length, cells.join))
+    previous = report
+  end
+end
+handle.close
+log&.close

@@ -118,3 +118,17 @@ depends = ["xiao:test", "seed3:test"]
 [tasks."v5-1:build"]
 description = "Build both Basic Oscillator v5.1 firmware images"
 depends = ["xiao-rp2350:build", "seed3:build"]
+
+[tasks."chord:build"]
+description = "Build the gamepad chord synth PoC firmware for Seed3"
+depends = ["seed3:deps"]
+run = "make -C firmware-seed3-chord"
+
+[tasks."chord:flash"]
+description = "Flash the gamepad chord synth PoC firmware to Seed3 over DFU"
+depends = ["chord:build"]
+run = "make -C firmware-seed3-chord program-dfu"
+
+[tasks."chord:test"]
+description = "Run the gamepad chord synth PoC host tests"
+run = "make -C firmware-seed3-chord/tests test && ruby -e 'Dir[\"tools/gamepad-chord/test/*_test.rb\"].sort.each { |path| require File.expand_path(path) }'"
